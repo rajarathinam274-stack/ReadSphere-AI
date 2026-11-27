@@ -1,0 +1,65 @@
+"""Runtime configuration loaded from environment variables."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+
+
+@dataclass(frozen=True)
+class Settings:
+    """Application settings sourced from environment variables with safe dev defaults."""
+
+    app_name: str
+    app_env: str
+    debug: bool
+    api_v1_prefix: str
+    secret_key: str
+    access_token_expire_minutes: int
+    database_url: str
+    cors_origins: tuple[str, ...]
+    llm_provider: str
+    embedding_model_name: str
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env.lower() == "production"
+
+
+def _parse_bool(value: str | None, default: bool = False) -> bool:
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _parse_origins(raw: str | None) -> tuple[str, ...]:
+    if not raw:
+        return ("http://localhost:5173", "http://localhost:3000")
+    return tuple(origin.strip() for origin in raw.split(",") if origin.strip())
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached runtime settings, validating secret key strength in production."""
+    app_env = os.getenv("APP_ENV", "development")
+    secret_key = os.getenv("SECRET_KEY", "CHANGE_ME_LOCAL_DEV_SECRET_AT_LEAST_32_CHARS")
+    if app_env.lower() == "production" and (
+        len(secret_key) < 32 or secret_key.startswith("CHANGE_ME")
+    ):
+        raise ValueError("SECRET_KEY must be set to a strong >=32 char random value in production.")
+
+    return Settings(
+        app_name=os.getenv("APP_NAME", "ReadSphere AI"),
+        app_env=app_env,
+        debug=_parse_bool(os.getenv("DEBUG"), default=False),
+        api_v1_prefix=os.getenv("API_V1_PREFIX", "/api/v1"),
+        secret_key=secret_key,
+        access_token_expire_minutes=int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")),
+        database_url=os.getenv("DATABASE_URL", "sqlite:///./readsphere_dev.db"),
+        cors_origins=_parse_origins(os.getenv("CORS_ORIGINS")),
+        llm_provider=os.getenv("LLM_PROVIDER", "none"),
+        embedding_model_name=os.getenv(
+            "EMBEDDING_MODEL_NAME", "sentence-transformers/all-MiniLM-L6-v2"
+        ),
+    )
