@@ -108,6 +108,10 @@ class ApiIntegrationTests(unittest.TestCase):
                 "allow_storage": True,
                 "allow_local_processing": True,
                 "allow_display": True,
+                "evidence_notes": (
+                    "OpenStax terms page: CC BY 4.0 requires attribution; "
+                    "retained on file."
+                ),
             },
         )
         self.assertEqual(rights_res.status_code, 201)

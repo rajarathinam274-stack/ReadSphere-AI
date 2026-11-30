@@ -101,6 +101,19 @@ def update_content_rights(
     if payload.verification_status is not None:
         rights.verification_status = payload.verification_status.value
         if payload.verification_status == VerificationStatus.VERIFIED:
+            # Enforce provenance before granting display/storage rights: a record
+            # cannot be marked verified without documented evidence. Fields may be
+            # supplied in the same PATCH or already stored on the record.
+            evidence = (rights.evidence_notes or "").strip()
+            if not evidence:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "Setting verification_status to 'verified' requires non-empty "
+                        "evidence_notes documenting the licence evidence (source URL, "
+                        "licence terms, or grant reference)."
+                    ),
+                )
             rights.verified_by_user_id = user.id
             rights.verified_at = datetime.now(UTC)
 

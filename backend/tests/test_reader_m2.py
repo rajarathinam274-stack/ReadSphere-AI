@@ -90,6 +90,10 @@ class ReaderMilestone2Tests(unittest.TestCase):
                 "allow_local_processing": True,
                 "allow_display": True,
                 "attribution_text": "Licensed under CC BY 4.0",
+                "evidence_notes": (
+                    "Publisher licence grant ref RS-2026-014; CC BY 4.0; "
+                    "archived copy in licensing drive."
+                ),
             },
         )
         self.assertEqual(rights_res.status_code, 201)
