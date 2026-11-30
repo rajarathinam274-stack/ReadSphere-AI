@@ -1,27 +1,25 @@
-"""HS256 JWT creation and verification using Python standard library cryptography."""
+"""HS256 JWT creation and verification, backed by PyJWT.
+
+Verification is delegated to the vetted PyJWT library (signature and algorithm
+checks). Expiry is validated against an injectable clock so tests can exercise
+expired-token paths deterministically.
+"""
 
 from __future__ import annotations
 
-import base64
-import hashlib
-import hmac
-import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import jwt
+
+ALGORITHM = "HS256"
+ISSUER = "readsphere-ai"
+AUDIENCE = "readsphere-api"
+
 
 class TokenError(ValueError):
     """Raised when a bearer token is malformed, expired, or fails signature verification."""
-
-
-def _b64url_encode(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
-
-
-def _b64url_decode(segment: str) -> bytes:
-    padding = "=" * (-len(segment) % 4)
-    return base64.urlsafe_b64decode((segment + padding).encode("ascii"))
 
 
 def create_access_token(
@@ -36,25 +34,17 @@ def create_access_token(
     expires_at = issued_at + timedelta(minutes=expires_minutes)
     jti = secrets.token_hex(16)
 
-    header = {"alg": "HS256", "typ": "JWT"}
     payload = {
         "sub": subject,
         "role": role,
         "jti": jti,
         "type": "access",
+        "iss": ISSUER,
+        "aud": AUDIENCE,
         "iat": int(issued_at.timestamp()),
         "exp": int(expires_at.timestamp()),
     }
-
-    header_b64 = _b64url_encode(
-        json.dumps(header, separators=(",", ":"), sort_keys=True).encode("utf-8")
-    )
-    payload_b64 = _b64url_encode(
-        json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
-    )
-    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
-    signature = hmac.new(secret_key.encode("utf-8"), signing_input, hashlib.sha256).digest()
-    token = f"{header_b64}.{payload_b64}.{_b64url_encode(signature)}"
+    token = jwt.encode(payload, secret_key, algorithm=ALGORITHM)
     return token, jti, expires_at
 
 
@@ -63,26 +53,26 @@ def decode_access_token(
     secret_key: str,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Decode and validate an HS256 JWT access token."""
-    parts = token.split(".")
-    if len(parts) != 3:
-        raise TokenError("Malformed JWT structure.")
+    """Decode and validate an HS256 JWT access token.
 
-    header_b64, payload_b64, sig_b64 = parts
-    signing_input = f"{header_b64}.{payload_b64}".encode("ascii")
-    expected_sig = hmac.new(secret_key.encode("utf-8"), signing_input, hashlib.sha256).digest()
-
+    Signature, algorithm, issuer, and audience are verified by PyJWT with an
+    explicit single-algorithm allow-list. Expiry is checked against `now`
+    (defaults to the current UTC time).
+    """
     try:
-        provided_sig = _b64url_decode(sig_b64)
-        header = json.loads(_b64url_decode(header_b64).decode("utf-8"))
-        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
-    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise TokenError("Invalid token encoding.") from exc
+        payload = jwt.decode(
+            token,
+            secret_key,
+            algorithms=[ALGORITHM],
+            issuer=ISSUER,
+            audience=AUDIENCE,
+            options={"verify_exp": False},
+        )
+    except jwt.PyJWTError as exc:
+        raise TokenError("Token signature, structure, issuer, or audience is invalid.") from exc
 
-    if not hmac.compare_digest(provided_sig, expected_sig):
-        raise TokenError("Invalid token signature.")
-    if header.get("alg") != "HS256":
-        raise TokenError("Unsupported token algorithm.")
+    if not isinstance(payload, dict):
+        raise TokenError("Invalid token payload.")
     if payload.get("type") != "access" or not payload.get("sub") or not payload.get("jti"):
         raise TokenError("Invalid token claims.")
 

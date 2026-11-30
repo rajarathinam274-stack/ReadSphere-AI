@@ -2,10 +2,14 @@ FROM node:20-alpine
 
 WORKDIR /app
 
-COPY package.json package-lock.json* ./
-RUN npm install
+ENV NODE_ENV=development
 
-COPY . .
+COPY package.json package-lock.json* ./
+RUN npm ci --no-audit --no-fund
+
+COPY --chown=node:node . .
+RUN chown -R node:node /app
+USER node
 
 EXPOSE 5173
 

@@ -132,6 +132,24 @@ class ContentRightsOut(BaseModel):
     created_at: datetime
 
 
+class ContentRightsSummaryOut(BaseModel):
+    """Public-safe rights summary embedded in catalogue/edition responses.
+
+    Deliberately omits internal licensing material (source_url,
+    copyright_owner, evidence_notes, verified_by, per-operation flags) so the
+    anonymous catalogue cannot leak negotiation details. Internal-only
+    operations expose full records via the rights:manage endpoints.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    licence_name: str
+    licence_version: str | None = None
+    jurisdiction: str
+    attribution_text: str | None = None
+    verification_status: str
+
+
 class EditionCreate(BaseModel):
     rights_id: str | None = None
     isbn_10: str | None = Field(default=None, max_length=20)
@@ -156,7 +174,7 @@ class EditionOut(BaseModel):
     edition_label: str | None
     format_type: str
     access_expires_at: datetime | None = None
-    rights: ContentRightsOut | None = None
+    rights: ContentRightsSummaryOut | None = None
 
 
 class BookCreate(BaseModel):

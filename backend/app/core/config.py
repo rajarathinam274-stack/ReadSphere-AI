@@ -44,9 +44,14 @@ def get_settings() -> Settings:
     """Return cached runtime settings, validating secret key strength in production."""
     app_env = os.getenv("APP_ENV", "development")
     secret_key = os.getenv("SECRET_KEY", "CHANGE_ME_LOCAL_DEV_SECRET_AT_LEAST_32_CHARS")
-    if app_env.lower() == "production" and (
-        len(secret_key) < 32 or secret_key.startswith("CHANGE_ME")
-    ):
+    if secret_key.startswith("CHANGE_ME"):
+        raise ValueError(
+            "SECRET_KEY is set to the published placeholder from .env.example. "
+            "Generate a strong random value, e.g. "
+            'python -c "import secrets; print(secrets.token_urlsafe(48))", '
+            "and set it in your local .env before starting the app."
+        )
+    if app_env.lower() == "production" and len(secret_key) < 32:
         raise ValueError("SECRET_KEY must be set to a strong >=32 char random value in production.")
 
     return Settings(

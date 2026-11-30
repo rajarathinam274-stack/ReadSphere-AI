@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_trace_id, require_permission
 from app.database.session import get_db
 from app.models.entities import AuditLog, User
 from app.schemas import AuditLogOut, RoleUpdateRequest, UserOut
+from app.security.rbac import UserRole
 from app.services.audit import record_audit_event
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -26,6 +27,20 @@ def update_user_role(
     target = db.get(User, user_id)
     if target is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+
+    if target.role == UserRole.ADMIN.value and payload.role != UserRole.ADMIN:
+        other_admins = db.scalar(
+            select(func.count(User.id)).where(
+                User.id != target.id,
+                User.role == UserRole.ADMIN.value,
+                User.status == "active",
+            )
+        )
+        if not other_admins:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot demote the last active administrator.",
+            )
 
     previous_role = target.role
     target.role = payload.role.value

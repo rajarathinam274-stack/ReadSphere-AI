@@ -54,8 +54,10 @@ services:
       context: ./backend
       dockerfile: ../infrastructure/docker/backend.Dockerfile
     container_name: readsphere-backend
+    # Requires a local .env (copy .env.example and set strong secrets) —
+    # never fall back to the published placeholder values.
     env_file:
-      - .env.example
+      - .env
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://readsphere:readsphere_dev_password@postgres:5432/readsphere}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}

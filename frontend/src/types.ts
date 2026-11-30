@@ -42,6 +42,14 @@ export interface ContentRights {
   verification_status: string;
 }
 
+export interface ContentRightsSummary {
+  licence_name: string;
+  licence_version: string | null;
+  jurisdiction: string;
+  attribution_text: string | null;
+  verification_status: string;
+}
+
 export interface Edition {
   id: string;
   book_id: string;
@@ -53,7 +61,7 @@ export interface Edition {
   edition_label: string | null;
   format_type: string;
   access_expires_at: string | null;
-  rights: ContentRights | null;
+  rights: ContentRightsSummary | null;
 }
 
 export interface Chapter {

@@ -74,7 +74,12 @@ def get_optional_user(
 ) -> User | None:
     if credentials is None:
         return None
-    return get_auth_context(credentials=credentials, db=db).user
+    try:
+        return get_auth_context(credentials=credentials, db=db).user
+    except HTTPException:
+        # Optional auth must degrade to anonymous access on the public catalogue
+        # rather than lock readers out when their token is expired or invalid.
+        return None
 
 
 def get_current_user(auth: AuthContext = Depends(get_auth_context)) -> User:

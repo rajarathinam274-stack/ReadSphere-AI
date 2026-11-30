@@ -30,8 +30,6 @@ export function App() {
   const [newSubjects, setNewSubjects] = useState("");
   const [newDescription, setNewDescription] = useState("");
   const [newStatus, setNewStatus] = useState<"draft" | "published">("published");
-  const [newChapterTitle, setNewChapterTitle] = useState("");
-  const [newChapterText, setNewChapterText] = useState("");
 
   const loadUser = useCallback(async (activeToken: string | null) => {
     if (!activeToken) {
@@ -109,13 +107,13 @@ export function App() {
     setTab("discover");
   }
 
-  async function handleCreateBookWithSampleEdition(e: FormEvent) {
+  async function handleCreateBook(e: FormEvent) {
     e.preventDefault();
     if (!token) return;
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      const book = await api.createBook(token, {
+      await api.createBook(token, {
         title: newTitle,
         description: newDescription || undefined,
         language: "en",
@@ -127,37 +125,14 @@ export function App() {
         authors: newAuthor.trim() ? [{ name: newAuthor.trim() }] : []
       });
 
-      if (newChapterTitle.trim() && newChapterText.trim()) {
-        const rights = await api.createContentRights(token, {
-          source_name: "Librarian Direct Upload",
-          licence_name: "CC BY",
-          jurisdiction: "GLOBAL-CC",
-          allow_metadata: true,
-          allow_storage: true,
-          allow_local_processing: true,
-          allow_display: true,
-          attribution_text: "Verified by Librarian for ReadSphere AI Reader"
-        });
-        await api.verifyContentRights(token, rights.id);
-        const edition = await api.createEdition(token, book.id, {
-          rights_id: rights.id,
-          edition_label: "Digital Edition",
-          format_type: "epub"
-        });
-        await api.addChapter(token, edition.id, {
-          chapter_number: 1,
-          title: newChapterTitle.trim(),
-          content_text: newChapterText.trim()
-        });
-      }
-
       setNewTitle("");
       setNewAuthor("");
       setNewSubjects("");
       setNewDescription("");
-      setNewChapterTitle("");
-      setNewChapterText("");
-      setStatusMessage("Book created in catalogue.");
+      setStatusMessage(
+        "Book created in catalogue. Full-text chapters can be attached only after a content " +
+          "rights record with documented evidence is verified — auto-attaching rights is not allowed."
+      );
       await loadBooks();
       setTab("discover");
     } catch (err) {
@@ -520,8 +495,8 @@ export function App() {
 
         {tab === "librarian" && isLibrarianOrAdmin && (
           <section className="mx-auto max-w-xl rounded-lg border border-slate-800 bg-slate-900 p-6">
-            <h1 className="text-xl font-bold">Add Book & Optional Authorized Chapter</h1>
-            <form onSubmit={handleCreateBookWithSampleEdition} className="mt-4 space-y-4">
+            <h1 className="text-xl font-bold">Add Book</h1>
+            <form onSubmit={handleCreateBook} className="mt-4 space-y-4">
               <div>
                 <label className="block text-sm text-slate-300">Title</label>
                 <input
@@ -568,22 +543,11 @@ export function App() {
                 </select>
               </div>
               <div className="border-t border-slate-800 pt-3">
-                <p className="mb-2 text-xs text-slate-400">
-                  Optional: attach a CC-BY verified Edition & Chapter 1 for immediate reading
+                <p className="text-xs text-slate-400">
+                  Full-text chapters require a verified content rights record with documented
+                  evidence (licence source, terms, and jurisdiction). Ask an administrator to
+                  verify a rights record before attaching an edition and chapters.
                 </p>
-                <input
-                  value={newChapterTitle}
-                  onChange={(e) => setNewChapterTitle(e.target.value)}
-                  placeholder="Chapter 1 Title (optional)"
-                  className="mb-2 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
-                />
-                <textarea
-                  rows={3}
-                  value={newChapterText}
-                  onChange={(e) => setNewChapterText(e.target.value)}
-                  placeholder="Chapter 1 Content (optional)"
-                  className="w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
-                />
               </div>
               <button type="submit" className="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
                 Save Book

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_auth_context, get_trace_id
 from app.core.config import get_settings
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.database.session import get_db
 from app.models.entities import RevokedToken, User, UserPreferences
 from app.schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
@@ -20,6 +21,13 @@ from app.services.audit import record_audit_event
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+# Pre-computed PBKDF2 hash used to equalize response timing between
+# "unknown email" and "wrong password" login attempts (mitigates user enumeration).
+_DUMMY_PASSWORD_HASH = (
+    "pbkdf2_sha256$310000$6N0MkiBz4i_6_X7_LTmTEQ=="
+    "$emneQEA0HktBWJ1aIb8CFZ-F5D1Hw23Yhppovdh-F_I="
+)
+
 
 @router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
 def register(
@@ -27,6 +35,7 @@ def register(
     request: Request,
     db: Session = Depends(get_db),
 ) -> User:
+    enforce_auth_rate_limit(request)
     normalized_email = payload.email.strip().lower()
     existing = db.scalar(select(User).where(User.email == normalized_email))
     if existing is not None:
@@ -66,9 +75,15 @@ def login(
     request: Request,
     db: Session = Depends(get_db),
 ) -> TokenResponse:
+    enforce_auth_rate_limit(request)
     normalized_email = payload.email.strip().lower()
     user = db.scalar(select(User).where(User.email == normalized_email))
-    if user is None or not verify_password(payload.password, user.password_hash):
+    # Verify against a dummy hash when the email is unknown so the response time
+    # does not reveal whether the account exists.
+    password_ok = verify_password(
+        payload.password, user.password_hash if user is not None else _DUMMY_PASSWORD_HASH
+    )
+    if user is None or not password_ok:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid email or password.",

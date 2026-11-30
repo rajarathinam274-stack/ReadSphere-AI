@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Request, status
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import AuthContext, get_auth_context, get_current_user, get_trace_id
@@ -170,19 +170,18 @@ def delete_me(
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
 ) -> None:
-    """Delete the user's account and revoke their active access token (FR-005)."""
+    """Delete the user's account and all associated personal data (FR-005).
+
+    Revoked-token rows for the user are purged explicitly — personal annotations
+    and progress rows are removed by ON DELETE CASCADE (SQLite FK enforcement is
+    enabled in app.database.session). The audit entry keeps the acting user id
+    for accountability before the row is deleted.
+    """
     user_id = auth.user.id
-    if db.get(RevokedToken, auth.token_jti) is None:
-        db.add(
-            RevokedToken(
-                jti=auth.token_jti,
-                user_id=user_id,
-                expires_at=datetime.fromtimestamp(auth.token_exp, tz=UTC),
-            )
-        )
+    db.execute(delete(RevokedToken).where(RevokedToken.user_id == user_id))
     record_audit_event(
         db,
-        actor_id=None,
+        actor_id=user_id,
         action="users.delete_self",
         resource_type="user",
         resource_id=user_id,
