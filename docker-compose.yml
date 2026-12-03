@@ -80,10 +80,8 @@ services:
       context: ./frontend
       dockerfile: ../infrastructure/docker/frontend.Dockerfile
     container_name: readsphere-frontend
-    environment:
-      VITE_API_BASE_URL: http://localhost:8000/api/v1
     ports:
-      - "5173:5173"
+      - "5173:80"
     depends_on:
       backend:
         condition: service_healthy
