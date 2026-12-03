@@ -66,8 +66,7 @@ def _load_authorized_edition(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=(
-                f"Book is currently '{edition.book.publication_status}' "
-                "and unavailable to read."
+                f"Book is currently '{edition.book.publication_status}' and unavailable to read."
             ),
         )
 
@@ -428,3 +427,52 @@ def delete_note(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Note not found.")
     db.delete(note)
     db.commit()
+
+
+@router.post("/editions/{edition_id}/epub", status_code=status.HTTP_201_CREATED)
+async def import_epub(
+    edition_id: str,
+    request: Request,
+    user: User = Depends(require_permission("catalogue:write")),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Import an EPUB's text into an empty edition after rights checks."""
+    from app.services.epub import MAX_UPLOAD, EpubError, parse_epub
+
+    edition = _load_authorized_edition(db, edition_id, user, operation=RightsOperation.STORAGE)
+    _load_authorized_edition(db, edition_id, user, operation=RightsOperation.LOCAL_PROCESSING)
+    if edition.chapters:
+        raise HTTPException(
+            status_code=409, detail="Edition already has chapters; import into an empty edition."
+        )
+    content = bytearray()
+    async for chunk in request.stream():
+        content.extend(chunk)
+        if len(content) > MAX_UPLOAD:
+            raise HTTPException(status_code=413, detail="EPUB exceeds the 20 MB upload limit.")
+    try:
+        chapters = parse_epub(bytes(content))
+    except EpubError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    for number, (title, text) in enumerate(chapters, 1):
+        db.add(
+            Chapter(
+                edition_id=edition.id,
+                chapter_number=number,
+                title=title,
+                location_metadata={},
+                content_text=text,
+                checksum=hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            )
+        )
+    record_audit_event(
+        db,
+        actor_id=user.id,
+        action="epub.import",
+        resource_type="edition",
+        resource_id=edition.id,
+        trace_id=get_trace_id(request),
+        details={"chapter_count": len(chapters)},
+    )
+    db.commit()
+    return {"edition_id": edition.id, "chapter_count": len(chapters)}

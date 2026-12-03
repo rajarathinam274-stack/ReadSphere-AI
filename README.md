@@ -1,6 +1,3 @@
-<<<<<<< HEAD
-# ReadSphere-AI
-=======
 # ReadSphere AI
 
 > **Intelligent Digital Library & Research Platform** featuring rights-aware book management, cited RAG, a Book Knowledge Graph, and an evidence-based Personal Knowledge Twin.
@@ -66,4 +63,7 @@
    npm install
    npm run dev
    ```
->>>>>>> 3ed4bab (Rathish)
+
+## Deployment and EPUB
+
+See [Deployment and EPUB imports](docs/DEPLOYMENT.md) for setup, librarian access, and import limitations.

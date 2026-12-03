@@ -13,7 +13,7 @@ import type {
   User
 } from "./types";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000/api/v1";
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
 export class ApiError extends Error {
   status: number;
@@ -105,6 +105,8 @@ export const api = {
       allow_local_processing: boolean;
       allow_display: boolean;
       attribution_text?: string;
+      evidence_notes?: string;
+      source_url?: string;
     }
   ) => request<ContentRights>("/content-rights", { method: "POST", body: JSON.stringify(payload) }, token),
 
@@ -124,6 +126,10 @@ export const api = {
       format_type: "digital" | "pdf" | "epub" | "print";
     }
   ) => request<Edition>(`/books/${bookId}/editions`, { method: "POST", body: JSON.stringify(payload) }, token),
+
+  importEpub: (token: string, editionId: string, file: File) =>
+    request<{ edition_id: string; chapter_count: number }>(`/editions/${editionId}/epub`,
+      { method: "POST", headers: { "Content-Type": "application/epub+zip" }, body: file }, token),
 
   addChapter: (
     token: string,

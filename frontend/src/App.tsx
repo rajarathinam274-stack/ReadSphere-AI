@@ -25,6 +25,14 @@ export function App() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const [epubBookId, setEpubBookId] = useState("");
+  const [epubFile, setEpubFile] = useState<File | null>(null);
+  const [source, setSource] = useState("");
+  const [licence, setLicence] = useState("");
+  const [jurisdiction, setJurisdiction] = useState("");
+  const [evidence, setEvidence] = useState("");
+  const [attribution, setAttribution] = useState("");
+  const [importing, setImporting] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newAuthor, setNewAuthor] = useState("");
   const [newSubjects, setNewSubjects] = useState("");
@@ -137,6 +145,36 @@ export function App() {
       setTab("discover");
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Failed to create book.");
+    }
+  }
+
+  async function handleEpubImport(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!token || !epubFile || !epubBookId || importing) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setImporting(true);
+    let editionId: string | undefined;
+    try {
+      const rights = await api.createContentRights(token, {
+        source_name: source, licence_name: licence, jurisdiction,
+        evidence_notes: evidence, attribution_text: attribution || undefined,
+        allow_metadata: true, allow_storage: true, allow_local_processing: true, allow_display: true
+      });
+      await api.verifyContentRights(token, rights.id);
+      const edition = await api.createEdition(token, epubBookId, {
+        rights_id: rights.id, edition_label: "EPUB", format_type: "epub"
+      });
+      editionId = edition.id;
+      const result = await api.importEpub(token, edition.id, epubFile);
+      setStatusMessage(`Imported ${result.chapter_count} chapters. Open the book from Discover.`);
+      setEpubFile(null);
+      await loadBooks();
+    } catch (err) {
+      const detail = err instanceof ApiError ? err.message : "Import failed.";
+      setErrorMessage(`${detail}${editionId ? ` An empty edition was created (${editionId}); contact an administrator before retrying.` : ""}`);
+    } finally {
+      setImporting(false);
     }
   }
 
@@ -553,6 +591,26 @@ export function App() {
                 Save Book
               </button>
             </form>
+            <div className="mt-8 border-t border-slate-700 pt-6">
+              <h2 className="text-xl font-bold">Import an EPUB</h2>
+              <p className="mt-2 text-sm text-slate-400">Import text into a new edition of an existing book. Formatting, images, and the original EPUB are not retained. Maximum file size: 20 MB.</p>
+              <form onSubmit={handleEpubImport} className="mt-4 space-y-3">
+                <label className="block text-sm">Book
+                  <select required value={epubBookId} onChange={e => setEpubBookId(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2">
+                    <option value="">Choose a book</option>
+                    {books.map(book => <option key={book.id} value={book.id}>{book.title}</option>)}
+                  </select>
+                </label>
+                <label className="block text-sm">EPUB file<input required type="file" accept=".epub,application/epub+zip" onChange={e => setEpubFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" /></label>
+                <label className="block text-sm">Rights source<input required value={source} onChange={e => setSource(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+                <label className="block text-sm">Licence<input required value={licence} onChange={e => setLicence(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+                <label className="block text-sm">Jurisdiction<input required value={jurisdiction} onChange={e => setJurisdiction(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+                <label className="block text-sm">Evidence of permission<textarea required value={evidence} onChange={e => setEvidence(e.target.value)} placeholder="Licence URL, terms or grant reference" className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+                <label className="block text-sm">Attribution (if required)<input value={attribution} onChange={e => setAttribution(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
+                <label className="flex gap-2 text-sm text-slate-300"><input required type="checkbox" /> I have verified that these terms permit storage, local processing and display in this jurisdiction.</label>
+                <button disabled={importing} className="rounded bg-indigo-600 px-4 py-2 text-sm disabled:opacity-50">{importing ? "Importing…" : "Verify rights and import"}</button>
+              </form>
+            </div>
           </section>
         )}
 
