@@ -353,3 +353,150 @@ class InBookSearchResponse(BaseModel):
     query: str
     total_hits: int
     hits: list[InBookSearchHit]
+
+
+class EditionFileOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    edition_id: str
+    original_filename: str
+    file_format: str
+    mime_type: str
+    byte_size: int
+    sha256_checksum: str
+    validation_status: str
+    approval_status: str
+    needs_ocr: bool
+    created_at: datetime
+
+
+class ContentChunkOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    edition_id: str
+    chapter_id: str
+    chunk_index: int
+    content_text: str
+    char_count: int
+    token_estimate: int
+    location_metadata: dict
+    checksum: str
+    created_at: datetime
+
+
+class IngestionJobOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    edition_id: str
+    edition_file_id: str | None
+    idempotency_key: str
+    status: str
+    stage: str
+    attempts: int
+    error_message: str | None
+    stats: dict
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+
+class UploadIngestResponse(BaseModel):
+    file: EditionFileOut
+    job: IngestionJobOut
+    deduplicated: bool = False
+
+
+class FileApprovalUpdate(BaseModel):
+    approval_status: Literal["approved", "pending_review", "restricted"]
+
+
+class CategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    slug: str
+    name: str
+    parent_id: str | None = None
+    description: str | None = None
+
+
+class BookCategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    book_id: str
+    category_id: str
+    category_slug: str
+    category_name: str
+    source: str
+    confidence: float
+    validation_status: str
+    model_version: str
+
+
+class ConceptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    slug: str
+    canonical_name: str
+    domain: str
+    description: str | None = None
+    aliases: list[str]
+    validation_status: str
+
+
+class EditionConceptOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    edition_id: str
+    chapter_id: str | None = None
+    chunk_id: str | None = None
+    concept_id: str
+    canonical_name: str
+    domain: str
+    surface_form: str
+    source_span: str
+    extraction_method: str
+    model_version: str
+    confidence: float
+    validation_status: str
+    created_at: datetime
+
+
+class EditionConceptReviewUpdate(BaseModel):
+    validation_status: Literal["human_reviewed", "rejected", "ai_suggested"]
+
+
+class NlpAnalyzeRequest(BaseModel):
+    classifier_type: Literal["logistic_regression", "linear_svm"] = "logistic_regression"
+    include_noun_phrases: bool = True
+
+
+class EditionNlpAnalysisResponse(BaseModel):
+    edition_id: str
+    book_id: str
+    categories: list[BookCategoryOut]
+    concepts: list[EditionConceptOut]
+
+
+class NlpEvaluationRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    task_type: str
+    model_name: str
+    model_version: str
+    dataset_version: str
+    split_strategy: str
+    config: dict
+    metrics: dict
+    created_at: datetime
+
+
+class NlpEvaluateRequest(BaseModel):
+    seed: int = Field(default=42, ge=0, le=100000)

@@ -2,7 +2,7 @@
 
 > **Intelligent Digital Library & Research Platform** featuring rights-aware book management, cited RAG, a Book Knowledge Graph, and an evidence-based Personal Knowledge Twin.
 
-**Current Status:** Milestone 3 (Rights-Aware Ingestion Pipeline) — *M1 & M2 complete; Docker stack running*
+**Current Status:** Milestone 5 (Semantic Search v1) — *M1–M4 complete; Docker stack running*
 
 ---
 
@@ -19,7 +19,17 @@
 - **Frontend:** `ReaderView.tsx` with chapter navigation, in-book search, progress saving, bookmarks, color-coded highlights, private notes, attribution · "My Library" tab with reading progress · Librarian chapter creation flow
 - **Tests:** 13 passing (Ruff + pytest) covering reader, annotations, search, expiry, privacy
 
-*Upcoming: M3 Content Ingestion Pipeline, M4 NLP Baselines, M5 Semantic Search, M6 Cited RAG, M7 Recommendations, M8 Knowledge Graph, M9 Knowledge Twin, M10 Research Assistant, M11–12 MLOps & Hardening.*
+### Milestone 3 — Rights-Aware Ingestion Pipeline ✅
+- **Backend:** Alembic migration `0003_ingestion_pipeline` adding `edition_files`, `content_chunks`, and `ingestion_jobs` · Private filesystem object storage (`PrivateObjectStorage`) with path-traversal guard · Magic-byte/MIME/SHA-256 validation · `pypdf` & `ebooklib`/`beautifulsoup4` chapter extraction · Selective OCR flagging (`needs_ocr`) · Overlapping chapter-aware chunking · Deduplication & idempotent job retry · File approval (`approved`/`pending_review`/`restricted`) and full removal endpoints
+- **Frontend:** `LibrarianIngestionPanel.tsx` for uploading `.pdf`/`.epub` files, creating verified editions, reviewing ingestion jobs/chunks, retrying idempotently, and managing file approvals/removal
+- **Tests:** 15 passing (Ruff + pytest) covering validation, traversal guard, rights gating, PDF/EPUB parsing, deduplication, idempotent retries, and removal
+
+### Milestone 4 — NLP Baselines & Evaluation ✅
+- **Backend:** Alembic migration `0004_nlp_baselines` adding `categories`, `book_categories`, `concepts`, `edition_concepts`, and `nlp_evaluation_runs` · 8-domain subject taxonomy · `scikit-learn` TF-IDF + LogisticRegression and TF-IDF + LinearSVC baselines · Curated 40-concept vocabulary + alias normalization + linguistic noun-phrase/spaCy candidate extractor with span provenance & human-review preservation · Rights-gated `/editions/{id}/analyze`, `/editions/{id}/analysis`, `/edition-concepts/{id}`, and `/nlp/evaluate` APIs
+- **Evaluation:** Reproducible work-split benchmark script (`backend/scripts/evaluate_nlp_baselines.py`) generating measured metrics in [M4 NLP Baseline Report](docs/evaluations/M4_NLP_BASELINE_REPORT.md)
+- **Frontend:** `NlpInsightsPanel.tsx` in book details for viewing predicted categories, concept provenance, running analyses/benchmarks, and reviewing AI-suggested concepts
+
+*Upcoming: M5 Semantic Search, M6 Cited RAG, M7 Recommendations, M8 Knowledge Graph, M9 Knowledge Twin, M10 Research Assistant, M11–12 MLOps & Hardening.*
 
 ---
 

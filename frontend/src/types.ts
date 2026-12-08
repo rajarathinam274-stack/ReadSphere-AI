@@ -162,3 +162,86 @@ export interface BookListResponse {
   limit: number;
   offset: number;
 }
+
+export interface EditionFile {
+  id: string;
+  edition_id: string;
+  original_filename: string;
+  file_format: string;
+  mime_type: string;
+  byte_size: number;
+  sha256_checksum: string;
+  validation_status: string;
+  approval_status: "approved" | "pending_review" | "restricted";
+  needs_ocr: boolean;
+  created_at: string;
+}
+
+export interface IngestionJob {
+  id: string;
+  edition_id: string;
+  edition_file_id: string | null;
+  idempotency_key: string;
+  status: string;
+  stage: string;
+  attempts: number;
+  error_message: string | null;
+  stats: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  completed_at: string | null;
+}
+
+export interface UploadIngestResponse {
+  file: EditionFile;
+  job: IngestionJob;
+  deduplicated: boolean;
+}
+
+export interface BookCategory {
+  id: string;
+  book_id: string;
+  category_id: string;
+  category_slug: string;
+  category_name: string;
+  source: string;
+  confidence: number;
+  validation_status: string;
+  model_version: string;
+}
+
+export interface EditionConcept {
+  id: string;
+  edition_id: string;
+  chapter_id: string | null;
+  chunk_id: string | null;
+  concept_id: string;
+  canonical_name: string;
+  domain: string;
+  surface_form: string;
+  source_span: string;
+  extraction_method: string;
+  model_version: string;
+  confidence: number;
+  validation_status: string;
+  created_at: string;
+}
+
+export interface EditionNlpAnalysis {
+  edition_id: string;
+  book_id: string;
+  categories: BookCategory[];
+  concepts: EditionConcept[];
+}
+
+export interface NlpEvaluationRun {
+  id: string;
+  task_type: string;
+  model_name: string;
+  model_version: string;
+  dataset_version: string;
+  split_strategy: string;
+  config: Record<string, unknown>;
+  metrics: Record<string, unknown>;
+  created_at: string;
+}

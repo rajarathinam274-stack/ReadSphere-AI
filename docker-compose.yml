@@ -62,6 +62,9 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://readsphere:readsphere_dev_password@postgres:5432/readsphere}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
       NEO4J_URI: ${NEO4J_URI:-bolt://neo4j:7687}
+      STORAGE_ROOT: /app/storage/private_books
+    volumes:
+      - private_storage:/app/storage/private_books
     ports:
       - "8000:8000"
     depends_on:
@@ -90,3 +93,4 @@ volumes:
   postgres_data:
   redis_data:
   neo4j_data:
+  private_storage:

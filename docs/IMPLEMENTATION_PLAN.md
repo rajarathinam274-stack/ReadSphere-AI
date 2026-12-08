@@ -1,7 +1,7 @@
 # ReadSphere AI — Implementation Plan
 
 > **Target Horizon:** 14 Weeks (Incremental Milestones)  
-> **Current Phase:** Milestone 3 (Week 4 — Rights-Aware Ingestion Pipeline)
+> **Current Phase:** Milestone 5 (Week 6 — Semantic Search v1)
 
 ---
 
@@ -11,8 +11,8 @@
 |---|---|---|---|---|
 | **M1: Foundation & Rights-Aware Catalogue** | Weeks 1–2 | Repo scaffold, docs, `.env.example`, `docker-compose.yml`, SQLAlchemy + Alembic schema (`users`, `books`, `editions`, `authors`, `content_rights`, `audit_logs`), Auth + 4-role RBAC, Book/Edition/Rights CRUD APIs, React + Vite + TS foundation, automated tests | Auth, RBAC, and Catalogue+Rights APIs tested & passing; frontend compiles cleanly | **Done (Local Python/Vite verified; Docker stack pending)** |
 | **M2: Digital Library & Reader v1** | Week 3 | Book detail view, PDF/EPUB reader UI, `reading_progress`, `bookmarks`, `highlights`, private `reading_notes`, in-book lexical search | Reader persists location/notes per user & edition with ownership tests | **Done — 13 tests passing; frontend build clean; Docker stack verified** |
-| **M3: Rights-Aware Ingestion Pipeline** | Week 4 | Private object storage (MinIO/S3), file validation (MIME/magic/checksum), PyMuPDF & EbookLib parsers, selective OCR, chapter-aware chunking, Celery/Redis async jobs, idempotent retries | Upload -> validate rights -> async parse -> chunks stored without duplicates | Not Started |
-| **M4: NLP Baselines & Evaluation** | Week 5 | Subject taxonomy, TF-IDF + LogReg/LinearSVM classification baseline, spaCy + curated concept extraction, evaluation scripts & benchmark report | Classification Macro/Micro F1 and concept extraction metrics measured & logged | Not Started |
+| **M3: Rights-Aware Ingestion Pipeline** | Week 4 | Private object storage (MinIO/S3), file validation (MIME/magic/checksum), PyMuPDF & EbookLib parsers, selective OCR, chapter-aware chunking, Celery/Redis async jobs, idempotent retries | Upload -> validate rights -> async parse -> chunks stored without duplicates | **Done — 15 tests passing; PDF/EPUB upload, private storage, chunking & retries verified** |
+| **M4: NLP Baselines & Evaluation** | Week 5 | Subject taxonomy, TF-IDF + LogReg/LinearSVM classification baseline, spaCy + curated concept extraction, evaluation scripts & benchmark report | Classification Macro/Micro F1 and concept extraction metrics measured & logged | **Done — M4 eval report, taxonomy, concept provenance & API tests verified** |
 | **M5: Semantic Search v1** | Week 6 | Versioned embeddings (`all-MiniLM-L6-v2` vs `bge-small-en-v1.5`), `pgvector` index, PostgreSQL FTS + dense hybrid retrieval, access filtering, retrieval benchmark | Recall@5/10, MRR@10, NDCG@10 measured on work-split eval set; unauthorized content excluded | Not Started |
 | **M6: Cited RAG & Summarization** | Week 7 | Cross-Encoder reranking, cited single/multi-book RAG, citation chunk validation, abstention on weak evidence, prompt-injection tests, extractive + LLM summaries, flashcards/quizzes | RAG evaluation report (Context Precision/Recall, Citation Precision, Abstention) | Not Started |
 | **M7: Recommendation Engine v1** | Week 8 | Cold-start interest onboarding, popularity & content-based TF-IDF/embedding baselines, collaborative filtering, hybrid ranker, explainable rationales | Cold-start & warm-start offline evaluation metrics reported separately | Not Started |

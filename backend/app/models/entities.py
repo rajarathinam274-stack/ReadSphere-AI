@@ -208,6 +208,224 @@ class Edition(Base):
         cascade="all, delete-orphan",
         order_by="Chapter.chapter_number",
     )
+    files: Mapped[list[EditionFile]] = relationship(
+        back_populates="edition",
+        cascade="all, delete-orphan",
+        order_by="EditionFile.created_at.desc()",
+    )
+    ingestion_jobs: Mapped[list[IngestionJob]] = relationship(
+        back_populates="edition",
+        cascade="all, delete-orphan",
+        order_by="IngestionJob.created_at.desc()",
+    )
+
+
+class EditionFile(Base):
+    __tablename__ = "edition_files"
+    __table_args__ = (
+        UniqueConstraint("edition_id", "sha256_checksum", name="uq_edition_file_checksum"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    edition_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("editions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    uploaded_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    file_format: Mapped[str] = mapped_column(String(16), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(120), nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256_checksum: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    storage_key: Mapped[str] = mapped_column(String(500), nullable=False)
+    validation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="validated"
+    )
+    approval_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="approved"
+    )
+    needs_ocr: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    edition: Mapped[Edition] = relationship(back_populates="files")
+
+
+class ContentChunk(Base):
+    __tablename__ = "content_chunks"
+    __table_args__ = (
+        UniqueConstraint("edition_id", "chunk_index", name="uq_edition_chunk_index"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    edition_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("editions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    chapter_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    content_text: Mapped[str] = mapped_column(Text, nullable=False)
+    char_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    token_estimate: Mapped[int] = mapped_column(Integer, nullable=False)
+    location_metadata: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class IngestionJob(Base):
+    __tablename__ = "ingestion_jobs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    edition_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("editions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    edition_file_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("edition_files.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    triggered_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    idempotency_key: Mapped[str] = mapped_column(
+        String(128), nullable=False, unique=True, index=True
+    )
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued", index=True)
+    stage: Mapped[str] = mapped_column(String(64), nullable=False, default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stats: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    edition: Mapped[Edition] = relationship(back_populates="ingestion_jobs")
+
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    slug: Mapped[str] = mapped_column(String(120), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    parent_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("categories.id", ondelete="SET NULL"), nullable=True
+    )
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class BookCategory(Base):
+    __tablename__ = "book_categories"
+    __table_args__ = (
+        UniqueConstraint("book_id", "category_id", "source", name="uq_book_category_source"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    book_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("books.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    category_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("categories.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source: Mapped[str] = mapped_column(String(64), nullable=False, default="ai_suggested")
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    validation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ai_suggested"
+    )
+    model_version: Mapped[str] = mapped_column(String(120), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    category: Mapped[Category] = relationship()
+
+
+class Concept(Base):
+    __tablename__ = "concepts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    slug: Mapped[str] = mapped_column(String(160), unique=True, nullable=False, index=True)
+    canonical_name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    domain: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    aliases: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    validation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ai_suggested"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+
+class EditionConcept(Base):
+    __tablename__ = "edition_concepts"
+    __table_args__ = (
+        UniqueConstraint(
+            "edition_id",
+            "chapter_id",
+            "concept_id",
+            "extraction_method",
+            name="uq_edition_chapter_concept_method",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    edition_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("editions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    chapter_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("chapters.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    chunk_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("content_chunks.id", ondelete="CASCADE"), nullable=True
+    )
+    concept_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("concepts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    surface_form: Mapped[str] = mapped_column(String(200), nullable=False)
+    source_span: Mapped[str] = mapped_column(String(500), nullable=False)
+    extraction_method: Mapped[str] = mapped_column(String(64), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(120), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    validation_status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="ai_suggested"
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    concept: Mapped[Concept] = relationship()
+
+
+class NlpEvaluationRun(Base):
+    __tablename__ = "nlp_evaluation_runs"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid_str)
+    task_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    model_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    dataset_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    split_strategy: Mapped[str] = mapped_column(String(120), nullable=False)
+    config: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    metrics: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_by_user_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
 
 
 class Chapter(Base):

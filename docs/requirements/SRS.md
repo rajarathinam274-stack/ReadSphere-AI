@@ -38,10 +38,10 @@ Status legend: `Not Started` | `In Progress` | `Blocked` | `Implemented — Not 
 
 ### 3.2 Catalogue & Content Rights Management
 - **FR-006** Store books, works, editions, authors, publishers, languages, subjects, identifiers, descriptions. *(Done — verified in API integration tests)*
-- **FR-007** Support PDF and EPUB files in v1.0. *(Not Started — Milestone 3)*
+- **FR-007** Support PDF and EPUB files in v1.0. *(Done — validated multipart upload, magic-byte check, PyPDF & EbookLib extraction verified in `test_ingestion_m3.py`)*
 - **FR-008** Store explicit rights/licensing record for every ingested full-text file. *(Done — verified in API integration tests & rights policy unit tests)*
 - **FR-009** Separate bibliographic metadata permissions from full-text storage, processing, display, and redistribution permissions. *(Done — verified in unit & API integration tests)*
-- **FR-010** Support upload, validation, processing, approval, restriction, unpublishing, and removal workflows. *(Partial — create/update/publish/restrict catalogue & rights verified; file upload/processing in Milestone 3)*
+- **FR-010** Support upload, validation, processing, approval, restriction, unpublishing, and removal workflows. *(Done — `/editions/{id}/upload`, `/files/{id}/approval`, `DELETE /files/{id}`, and ingestion job retry/tracking verified in `test_ingestion_m3.py`)*
 - **FR-011** Maintain edition-specific identifiers and metadata. *(Done — verified in API integration tests)*
 - **FR-012** Display only books and files the current user is allowed to access. *(Done — verified in API integration tests)*
 
@@ -54,7 +54,8 @@ Status legend: `Not Started` | `In Progress` | `Blocked` | `Implemented — Not 
 - **FR-018** Clear states when a book is unavailable or access ended. *(Done — `access_expires_at` time-based expiry blocks display but preserves metadata; verified in `test_expired_edition_blocks_display_but_keeps_metadata`)*
 
 ### 3.4 Ingestion & NLP (FR-019 – FR-026)
-- **FR-019 – FR-026** File/rights validation, private storage, PDF/EPUB extraction, selective OCR, chapter/section/page metadata, subject classification, concept extraction, async Celery processing, idempotent retries. *(Not Started — Milestones 3–4)*
+- **FR-019 – FR-022** File/rights validation, private filesystem object storage, PDF (`pypdf`) & EPUB (`ebooklib`+`bs4`) extraction, selective OCR flagging (`needs_ocr`), chapter-aware chunking, checksum deduplication & idempotent job retries. *(Done — Milestone 3 verified in `test_ingestion_m3.py`; optional Celery/Redis queue event dispatch included)*
+- **FR-023 – FR-026** Subject taxonomy, TF-IDF + LogReg/LinearSVM classification baseline, curated concept vocabulary + linguistic noun-phrase/spaCy extraction with provenance & human review workflow, evaluation scripts & benchmark report (`M4_NLP_BASELINE_REPORT.md`). *(Done — Milestone 4 verified in `test_nlp_m4.py`)*
 
 ### 3.5 Semantic Search & Cited RAG (FR-027 – FR-036)
 - **FR-027 – FR-036** Lexical metadata filters, dense pgvector passage search, hybrid fusion, access-filtered retrieval, single/multi-book RAG, Cross-Encoder reranking, verifiable citations, citation validation, abstention on weak evidence, prompt-injection isolation. *(Not Started — Milestones 5–6)*

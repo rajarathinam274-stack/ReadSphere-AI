@@ -7,7 +7,7 @@ import uuid
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.v1 import admin, auth, books, content_rights, health, reader, users
+from app.api.v1 import admin, auth, books, content_rights, health, ingestion, nlp, reader, users
 from app.core.config import get_settings
 
 
@@ -43,6 +43,8 @@ def create_app() -> FastAPI:
     app.include_router(users.router, prefix=prefix)
     app.include_router(books.router, prefix=prefix)
     app.include_router(reader.router, prefix=prefix)
+    app.include_router(ingestion.router, prefix=prefix)
+    app.include_router(nlp.router, prefix=prefix)
     app.include_router(content_rights.router, prefix=prefix)
     app.include_router(admin.router, prefix=prefix)
     return app

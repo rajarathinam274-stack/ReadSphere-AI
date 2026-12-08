@@ -21,6 +21,11 @@ class Settings:
     cors_origins: tuple[str, ...]
     llm_provider: str
     embedding_model_name: str
+    storage_root: str
+    max_upload_bytes: int
+    redis_url: str
+    ingestion_chunk_target_chars: int
+    ingestion_chunk_overlap_chars: int
 
     @property
     def is_production(self) -> bool:
@@ -67,4 +72,9 @@ def get_settings() -> Settings:
         embedding_model_name=os.getenv(
             "EMBEDDING_MODEL_NAME", "sentence-transformers/all-MiniLM-L6-v2"
         ),
+        storage_root=os.getenv("STORAGE_ROOT", "./storage/private_books"),
+        max_upload_bytes=int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))),
+        redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        ingestion_chunk_target_chars=int(os.getenv("INGESTION_CHUNK_TARGET_CHARS", "1200")),
+        ingestion_chunk_overlap_chars=int(os.getenv("INGESTION_CHUNK_OVERLAP_CHARS", "150")),
     )

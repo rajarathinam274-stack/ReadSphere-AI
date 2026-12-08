@@ -5,11 +5,17 @@ import type {
   Chapter,
   ContentRights,
   Edition,
+  EditionConcept,
+  EditionFile,
+  EditionNlpAnalysis,
   Highlight,
   InBookSearchResponse,
+  IngestionJob,
+  NlpEvaluationRun,
   ReaderPayload,
   ReadingNote,
   ReadingProgress,
+  UploadIngestResponse,
   User
 } from "./types";
 
@@ -25,7 +31,8 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
   const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type") && options.body) {
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (!isFormData && !headers.has("Content-Type") && options.body) {
     headers.set("Content-Type", "application/json");
   }
   if (token) {
@@ -94,6 +101,8 @@ export const api = {
     }
   ) => request<Book>("/books", { method: "POST", body: JSON.stringify(payload) }, token),
 
+  listContentRights: (token: string) => request<ContentRights[]>("/content-rights", {}, token),
+
   createContentRights: (
     token: string,
     payload: {
@@ -110,10 +119,16 @@ export const api = {
     }
   ) => request<ContentRights>("/content-rights", { method: "POST", body: JSON.stringify(payload) }, token),
 
-  verifyContentRights: (token: string, rightsId: string) =>
+  verifyContentRights: (token: string, rightsId: string, evidenceNotes?: string) =>
     request<ContentRights>(
       `/content-rights/${rightsId}`,
-      { method: "PATCH", body: JSON.stringify({ verification_status: "verified" }) },
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          verification_status: "verified",
+          ...(evidenceNotes ? { evidence_notes: evidenceNotes } : {})
+        })
+      },
       token
     ),
 
@@ -190,5 +205,76 @@ export const api = {
     request<ReadingNote>(`/notes/${noteId}`, { method: "PATCH", body: JSON.stringify(payload) }, token),
 
   deleteNote: (token: string, noteId: string) =>
-    request<void>(`/notes/${noteId}`, { method: "DELETE" }, token)
+    request<void>(`/notes/${noteId}`, { method: "DELETE" }, token),
+
+  uploadEditionFile: (token: string, editionId: string, file: File, processImmediately = true) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("process_immediately", String(processImmediately));
+    return request<UploadIngestResponse>(
+      `/editions/${editionId}/upload`,
+      { method: "POST", body: form },
+      token
+    );
+  },
+
+  listEditionFiles: (token: string, editionId: string) =>
+    request<EditionFile[]>(`/editions/${editionId}/files`, {}, token),
+
+  updateFileApproval: (
+    token: string,
+    fileId: string,
+    approvalStatus: "approved" | "pending_review" | "restricted"
+  ) =>
+    request<EditionFile>(
+      `/files/${fileId}/approval`,
+      { method: "PATCH", body: JSON.stringify({ approval_status: approvalStatus }) },
+      token
+    ),
+
+  deleteEditionFile: (token: string, fileId: string) =>
+    request<void>(`/files/${fileId}`, { method: "DELETE" }, token),
+
+  listIngestionJobs: (token: string, editionId: string) =>
+    request<IngestionJob[]>(`/editions/${editionId}/ingestion-jobs`, {}, token),
+
+  retryIngestionJob: (token: string, jobId: string) =>
+    request<IngestionJob>(`/ingestion-jobs/${jobId}/retry`, { method: "POST" }, token),
+
+  analyzeEditionNlp: (
+    token: string,
+    editionId: string,
+    classifierType: "logistic_regression" | "linear_svm" = "logistic_regression"
+  ) =>
+    request<EditionNlpAnalysis>(
+      `/editions/${editionId}/analyze`,
+      {
+        method: "POST",
+        body: JSON.stringify({ classifier_type: classifierType, include_noun_phrases: true })
+      },
+      token
+    ),
+
+  getEditionNlpAnalysis: (token: string, editionId: string) =>
+    request<EditionNlpAnalysis>(`/editions/${editionId}/analysis`, {}, token),
+
+  reviewEditionConcept: (
+    token: string,
+    linkId: string,
+    validationStatus: "human_reviewed" | "rejected" | "ai_suggested"
+  ) =>
+    request<EditionConcept>(
+      `/edition-concepts/${linkId}`,
+      { method: "PATCH", body: JSON.stringify({ validation_status: validationStatus }) },
+      token
+    ),
+
+  runNlpEvaluations: (token: string, seed = 42) =>
+    request<NlpEvaluationRun[]>(
+      "/nlp/evaluate",
+      { method: "POST", body: JSON.stringify({ seed }) },
+      token
+    ),
+
+  listNlpEvaluations: (token: string) => request<NlpEvaluationRun[]>("/nlp/evaluations", {}, token)
 };

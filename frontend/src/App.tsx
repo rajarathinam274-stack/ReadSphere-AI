@@ -1,5 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api";
+import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
+import { NlpInsightsPanel } from "./NlpInsightsPanel";
 import { ReaderView } from "./ReaderView";
 import type { Book, ReadingProgress, User } from "./types";
 
@@ -426,6 +428,13 @@ export function App() {
                       </div>
                     ))
                   )}
+                  {selectedBook.editions[0] && (
+                    <NlpInsightsPanel
+                      token={token}
+                      editionId={selectedBook.editions[0].id}
+                      canAnalyze={isLibrarianOrAdmin}
+                    />
+                  )}
                 </div>
               </div>
             )}
@@ -531,10 +540,17 @@ export function App() {
           </section>
         )}
 
-        {tab === "librarian" && isLibrarianOrAdmin && (
-          <section className="mx-auto max-w-xl rounded-lg border border-slate-800 bg-slate-900 p-6">
-            <h1 className="text-xl font-bold">Add Book</h1>
-            <form onSubmit={handleCreateBook} className="mt-4 space-y-4">
+        {tab === "librarian" && isLibrarianOrAdmin && token && (
+          <section className="mx-auto max-w-3xl space-y-6">
+            <LibrarianIngestionPanel
+              token={token}
+              books={books}
+              onRefreshBooks={loadBooks}
+              onOpenReader={openEditionInReader}
+            />
+            <div className="rounded-lg border border-slate-800 bg-slate-900 p-6">
+              <h1 className="text-xl font-bold">Add Book</h1>
+              <form onSubmit={handleCreateBook} className="mt-4 space-y-4">
               <div>
                 <label className="block text-sm text-slate-300">Title</label>
                 <input
@@ -610,6 +626,7 @@ export function App() {
                 <label className="flex gap-2 text-sm text-slate-300"><input required type="checkbox" /> I have verified that these terms permit storage, local processing and display in this jurisdiction.</label>
                 <button disabled={importing} className="rounded bg-indigo-600 px-4 py-2 text-sm disabled:opacity-50">{importing ? "Importing…" : "Verify rights and import"}</button>
               </form>
+            </div>
             </div>
           </section>
         )}

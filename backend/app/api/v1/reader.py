@@ -54,6 +54,7 @@ def _load_authorized_edition(
             selectinload(Edition.book),
             selectinload(Edition.rights),
             selectinload(Edition.chapters),
+            selectinload(Edition.files),
         )
         .where(Edition.id == edition_id)
     )
@@ -91,6 +92,16 @@ def _load_authorized_edition(
     )
     if not decision.allowed:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=decision.reason)
+
+    if (
+        operation == RightsOperation.DISPLAY
+        and edition.files
+        and not any(f.approval_status == "approved" for f in edition.files)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Uploaded files for this edition are pending review or restricted.",
+        )
 
     return edition
 
