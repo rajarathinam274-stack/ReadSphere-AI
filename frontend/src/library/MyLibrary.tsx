@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, ApiError } from "../api";
+import { api, ApiError, listAllBooks } from "../api";
 import { Link, entryState, navigate, paths } from "../router";
 import type { Book, ReaderPayload, ReadingProgress } from "../types";
 import { BookRack, RackPlaceholder } from "./BookRack";
@@ -24,8 +24,6 @@ const FILTERS: [Filter, string][] = [
   ["finished", "Finished"]
 ];
 
-const PAGE = 100;
-
 const read = (editionId: string, chapter?: number) =>
   navigate(paths.reader(editionId, chapter), { state: { from: "library", saveChapter: chapter !== undefined } });
 
@@ -33,17 +31,6 @@ const read = (editionId: string, chapter?: number) =>
 function loadLettering(): Promise<unknown> {
   const fonts = Promise.allSettled(Object.values(FACE_FONTS).map((font) => document.fonts.load(font)));
   return Promise.race([fonts, new Promise((r) => setTimeout(r, 1500))]);
-}
-
-async function loadCatalogue(token: string): Promise<Book[]> {
-  const first = await api.listBooks({ limit: PAGE, offset: 0 }, token);
-  const items = [...first.items];
-  while (items.length < first.total) {
-    const next = await api.listBooks({ limit: PAGE, offset: items.length }, token);
-    if (next.items.length === 0) break;
-    items.push(...next.items);
-  }
-  return items;
 }
 
 export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryProps) {
@@ -62,7 +49,7 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
     setError(null);
     setCatalogue(null);
     try {
-      const [books] = await Promise.all([loadCatalogue(token), loadLettering()]);
+      const [books] = await Promise.all([listAllBooks(token), loadLettering()]);
       setCatalogue(books);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "The catalogue could not be reached. Check your connection.");

@@ -29,19 +29,46 @@ export class ApiError extends Error {
   }
 }
 
+// Tokens last an hour. When one ends, the reader is asked to sign in again and the request that found out is sent
+// again. Pages go on holding the token they started with, so nothing on screen is reloaded or lost.
+const renewed = new Map<string, string>();
+let askToSignIn: (() => Promise<string | null>) | null = null;
+let asking: Promise<string | null> | null = null;
+
+/** Say how to ask for a new token. Null means the reader declined. */
+export function onSessionEnd(ask: () => Promise<string | null>) {
+  askToSignIn = ask;
+}
+
+/** True when there is a working token to try again with. Requests that fail together ask once. */
+async function renew(token: string, failed: string): Promise<boolean> {
+  if ((renewed.get(token) ?? token) !== failed) return true; // another request has renewed it already
+  asking ??= (askToSignIn?.() ?? Promise.resolve(null)).finally(() => {
+    asking = null;
+  });
+  const fresh = await asking;
+  if (fresh) renewed.set(token, fresh);
+  return fresh !== null;
+}
+
 async function request<T>(path: string, options: RequestInit = {}, token?: string | null): Promise<T> {
   const headers = new Headers(options.headers);
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   if (!isFormData && !headers.has("Content-Type") && options.body) {
     headers.set("Content-Type", "application/json");
   }
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
+  const send = (bearer: string | null | undefined) => {
+    if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
+    return fetch(`${API_BASE}${path}`, { ...options, headers });
+  };
+  const bearer = token && (renewed.get(token) ?? token);
+  let res = await send(bearer);
+  if (res.status === 401 && token && bearer && path !== "/auth/logout") {
+    if (!(await renew(token, bearer))) throw new ApiError(401, "Your session has ended. Sign in and try again.");
+    res = await send(renewed.get(token));
   }
-
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
-    let detail = `Request failed (${res.status})`;
+    let detail = res.status === 413 ? "That file is too large to upload." : `Request failed (${res.status})`;
     try {
       const data = await res.json();
       if (typeof data?.detail === "string") detail = data.detail;
@@ -54,6 +81,18 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     return undefined as T;
   }
   return (await res.json()) as T;
+}
+
+const MOST = 100; // books the server gives at once
+
+/** The whole catalogue, for the rack and for librarians choosing a book. */
+export async function listAllBooks(token: string, includeUnpublished = false): Promise<Book[]> {
+  const items: Book[] = [];
+  for (;;) {
+    const page = await api.listBooks({ limit: MOST, offset: items.length, include_unpublished: includeUnpublished }, token);
+    items.push(...page.items);
+    if (page.items.length === 0 || items.length >= page.total) return items;
+  }
 }
 
 export const api = {

@@ -1,12 +1,16 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, listAllBooks, onSessionEnd } from "./api";
 import { BookDetails } from "./BookDetails";
+import { DeleteAccount } from "./DeleteAccount";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
 import { MyLibrary } from "./library/MyLibrary";
 import { Notices } from "./Notices";
 import { ReaderView } from "./ReaderView";
 import { type Route, Link, entryState, lastMovement, navigate, paths, useRoute } from "./router";
+import { SignInAgain } from "./SignInAgain";
 import type { Book, ReadingProgress, User } from "./types";
+
+const PAGE = 24; // fills rows of two and of three
 
 const PAGE_TITLES: Partial<Record<Route["page"], string>> = {
   discover: "Discover",
@@ -20,6 +24,12 @@ const PAGE_TITLES: Partial<Record<Route["page"], string>> = {
 export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("readsphere_token"));
   const [user, setUser] = useState<User | null>(null);
+  const userNow = useRef(user);
+  userNow.current = user;
+  const [accountError, setAccountError] = useState(false);
+  /** Set while a reader whose session ended is being asked to sign in again. */
+  const [signInAgain, setSignInAgain] = useState<{ answer: (token: string | null) => void } | null>(null);
+  const [renewals, setRenewals] = useState(0);
   const route = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -28,6 +38,14 @@ export function App() {
   const [contentTitle, setContentTitle] = useState<{ place: string; title: string } | null>(null);
 
   const [books, setBooks] = useState<Book[]>([]);
+  const [booksTotal, setBooksTotal] = useState(0);
+  const [moreLoading, setMoreLoading] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
+  const booksRequest = useRef(0);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [firstNew, setFirstNew] = useState<number | null>(null);
+  /** Every book, for librarians to choose from. */
+  const [allBooks, setAllBooks] = useState<Book[]>([]);
   const [booksLoading, setBooksLoading] = useState(false);
   const [booksError, setBooksError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState(route.page === "discover" ? route.query : "");
@@ -54,7 +72,16 @@ export function App() {
   const [newDescription, setNewDescription] = useState("");
   const [newStatus, setNewStatus] = useState<"draft" | "published">("published");
 
+  useEffect(() => {
+    onSessionEnd(() => {
+      // Nothing is open yet when the app starts with an old token, so the usual sign-in form will do.
+      if (!userNow.current) return Promise.resolve(null);
+      return new Promise((resolve) => setSignInAgain({ answer: resolve }));
+    });
+  }, []);
+
   const loadUser = useCallback(async (activeToken: string | null) => {
+    setAccountError(false);
     if (!activeToken) {
       setUser(null);
       setProgressList([]);
@@ -67,37 +94,96 @@ export function App() {
       ]);
       setUser(profile);
       setProgressList(progress);
-    } catch {
-      localStorage.removeItem("readsphere_token");
-      setToken(null);
-      setUser(null);
-      setProgressList([]);
+    } catch (err) {
+      if (userNow.current) return;
+      if (err instanceof ApiError && err.status === 401) {
+        localStorage.removeItem("readsphere_token");
+        setToken(null);
+        setStatusMessage("Your session has ended. Sign in to carry on.");
+      } else {
+        setAccountError(true); // a dropped connection is no reason to sign anyone out
+      }
     }
   }, []);
 
+  const isLibrarianOrAdmin = user?.role === "librarian" || user?.role === "admin";
+
   const loadBooks = useCallback(async () => {
+    const request = ++booksRequest.current; // only the latest answer counts
     setBooksLoading(true);
     setBooksError(null);
+    setMoreLoading(false);
+    setMoreError(null);
     try {
-      const includeUnpublished = user?.role === "librarian" || user?.role === "admin";
-      const data = await api.listBooks({ q: searchQuery, include_unpublished: includeUnpublished }, token);
+      const data = await api.listBooks({ q: searchQuery, include_unpublished: isLibrarianOrAdmin, limit: PAGE }, token);
+      if (request !== booksRequest.current) return;
       setBooks(data.items);
+      setBooksTotal(data.total);
     } catch (err) {
+      if (request !== booksRequest.current) return;
       setBooksError(err instanceof ApiError ? err.message : "Could not load catalogue.");
-    } finally {
-      setBooksLoading(false);
     }
-  }, [searchQuery, token, user?.role]);
+    setBooksLoading(false);
+  }, [searchQuery, token, isLibrarianOrAdmin]);
+
+  async function loadMoreBooks() {
+    if (moreLoading || booksLoading) return;
+    const request = ++booksRequest.current;
+    setMoreLoading(true);
+    setMoreError(null);
+    try {
+      const data = await api.listBooks(
+        { q: searchQuery, include_unpublished: isLibrarianOrAdmin, limit: PAGE, offset: books.length },
+        token
+      );
+      if (request !== booksRequest.current) return;
+      // A book added since the last page moves the rest along, so one can come round twice.
+      const listed = new Set(books.map((b) => b.id));
+      const fresh = data.items.filter((b) => !listed.has(b.id));
+      setBooks([...books, ...fresh]);
+      setBooksTotal(data.items.length ? data.total : books.length);
+      if (fresh.length) setFirstNew(books.length);
+    } catch (err) {
+      if (request !== booksRequest.current) return;
+      setMoreError(err instanceof ApiError ? err.message : "Could not load more books. Check your connection.");
+    }
+    setMoreLoading(false);
+  }
+
+  // Carry on from the first of the new books, not from past the last of them.
+  useEffect(() => {
+    if (firstNew === null) return;
+    gridRef.current?.children[firstNew]?.querySelector("a")?.focus({ preventScroll: true });
+    setFirstNew(null);
+  }, [firstNew]);
 
   useEffect(() => {
     void loadUser(token);
   }, [token, loadUser]);
 
+  // The catalogue answers without drafts when a session has ended, so librarians get it again once signed in.
+  const staffRenewals = isLibrarianOrAdmin ? renewals : 0;
   useEffect(() => {
     void loadBooks();
-  }, [loadBooks]);
+  }, [loadBooks, staffRenewals]);
 
-  const isLibrarianOrAdmin = user?.role === "librarian" || user?.role === "admin";
+  const loadAllBooks = useCallback(async () => {
+    if (!token) return;
+    try {
+      setAllBooks(await listAllBooks(token, true));
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "The list of books could not be loaded. Check your connection.");
+    }
+  }, [token]);
+  const atLibrarian = route.page === "librarian" && isLibrarianOrAdmin;
+  useEffect(() => {
+    if (atLibrarian) void loadAllBooks();
+  }, [atLibrarian, loadAllBooks, staffRenewals]);
+
+  const refreshBooks = async () => {
+    await Promise.all([loadBooks(), loadAllBooks()]);
+  };
+
   const isPrivate =
     route.page === "library" || route.page === "reader" || route.page === "librarian" || route.page === "profile";
   // A private address opened while signed out asks for sign-in there, then carries on to the page.
@@ -175,10 +261,25 @@ export function App() {
         // Clear local session regardless
       }
     }
+    leaveAccount();
+  }
+
+  function leaveAccount(farewell: string | null = null) {
     localStorage.removeItem("readsphere_token");
     setToken(null);
     setUser(null);
+    setStatusMessage(farewell);
+    setErrorMessage(null);
     navigate(paths.discover());
+  }
+
+  function answerSignIn(fresh: string | null) {
+    if (fresh) {
+      localStorage.setItem("readsphere_token", fresh); // for the next visit; this page keeps its own
+      setRenewals((n) => n + 1);
+    }
+    signInAgain?.answer(fresh);
+    setSignInAgain(null);
   }
 
   async function handleCreateBook(e: FormEvent) {
@@ -235,7 +336,7 @@ export function App() {
       const result = await api.importEpub(token, edition.id, epubFile);
       setStatusMessage(`Imported ${result.chapter_count} chapters. Open the book from Discover.`);
       setEpubFile(null);
-      await loadBooks();
+      await refreshBooks();
     } catch (err) {
       const detail = err instanceof ApiError ? err.message : "Import failed.";
       setErrorMessage(`${detail}${editionId ? ` An empty edition was created (${editionId}); contact an administrator before retrying.` : ""}`);
@@ -246,7 +347,14 @@ export function App() {
 
   async function handleExportProfile() {
     if (!token) return;
-    const exported = await api.exportMe(token);
+    setErrorMessage(null);
+    let exported: Record<string, unknown>;
+    try {
+      exported = await api.exportMe(token);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "Your data could not be exported. Check your connection and try again.");
+      return;
+    }
     const blob = new Blob([JSON.stringify(exported, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -361,6 +469,18 @@ export function App() {
 
       <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8">
         <Notices status={statusMessage} error={errorMessage} />
+        {accountError && (
+          <div role="alert" className="mb-4 rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+            <p>Your account could not be loaded. You are still signed in.</p>
+            <button
+              type="button"
+              onClick={() => void loadUser(token)}
+              className="mt-3 min-h-11 rounded bg-rose-800 px-4 text-white hover:bg-rose-700"
+            >
+              Try again
+            </button>
+          </div>
+        )}
 
         {page === "discover" && (
           <section aria-labelledby="catalogue-heading">
@@ -393,7 +513,9 @@ export function App() {
             </div>
 
             <p role="status" className="sr-only">
-              {booksLoading || booksError ? "" : `${books.length} ${books.length === 1 ? "book" : "books"} listed`}
+              {booksLoading || booksError
+                ? ""
+                : `${books.length < booksTotal ? `${books.length} of ${booksTotal}` : books.length} ${booksTotal === 1 ? "book" : "books"} listed`}
             </p>
             {booksLoading && <p className="text-sm text-slate-400">Loading catalogue...</p>}
             {booksError && (
@@ -414,7 +536,7 @@ export function App() {
               </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div ref={gridRef} className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {books.map((book) => (
                 <article
                   key={book.id}
@@ -459,6 +581,24 @@ export function App() {
                 </article>
               ))}
             </div>
+            {booksTotal > PAGE && books.length > 0 && !booksError && (
+              <div className="mt-6 text-center">
+                <p className="text-sm text-slate-300">
+                  {books.length < booksTotal ? `Showing ${books.length} of ${booksTotal} books` : `All ${booksTotal} books shown`}
+                </p>
+                {books.length < booksTotal && (
+                  <button
+                    type="button"
+                    aria-disabled={moreLoading}
+                    onClick={() => void loadMoreBooks()}
+                    className="mt-3 min-h-11 rounded bg-slate-800 px-6 text-sm hover:bg-slate-700"
+                  >
+                    {moreLoading ? "Loading…" : "Show more books"}
+                  </button>
+                )}
+                <div role="alert">{moreError && <p className="mt-2 text-sm text-rose-300">{moreError}</p>}</div>
+              </div>
+            )}
           </section>
         )}
 
@@ -474,7 +614,7 @@ export function App() {
           />
         )}
 
-        {isPrivate && token && !user && page !== "reader" && (
+        {isPrivate && token && !user && !accountError && page !== "reader" && (
           <p role="status" className="text-sm text-slate-400">
             Loading your account...
           </p>
@@ -591,8 +731,8 @@ export function App() {
             </h1>
             <LibrarianIngestionPanel
               token={token}
-              books={books}
-              onRefreshBooks={loadBooks}
+              books={allBooks}
+              onRefreshBooks={refreshBooks}
               onOpenReader={(editionId) => navigate(paths.reader(editionId))}
             />
             <div className="rounded-lg border border-slate-800 bg-slate-900 p-6">
@@ -666,7 +806,7 @@ export function App() {
                 <label className="block text-sm">Book
                   <select required value={epubBookId} onChange={e => setEpubBookId(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2">
                     <option value="">Choose a book</option>
-                    {books.map(book => <option key={book.id} value={book.id}>{book.title}</option>)}
+                    {allBooks.map(book => <option key={book.id} value={book.id}>{book.title}</option>)}
                   </select>
                 </label>
                 <label className="block text-sm">EPUB file<input required type="file" accept=".epub,application/epub+zip" onChange={e => setEpubFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" /></label>
@@ -709,9 +849,17 @@ export function App() {
                 Export My Data (JSON)
               </button>
             </div>
+            {token && (
+              <DeleteAccount
+                token={token}
+                isStaff={isLibrarianOrAdmin}
+                onDeleted={() => leaveAccount("Your account and your reading data have been deleted.")}
+              />
+            )}
           </section>
         )}
       </main>
+      {signInAgain && user && <SignInAgain email={user.email} onDone={answerSignIn} />}
     </div>
   );
 }
