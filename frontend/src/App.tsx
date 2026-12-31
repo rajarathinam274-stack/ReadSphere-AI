@@ -1,11 +1,14 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, listAllBooks, onSessionEnd } from "./api";
 import { BookDetails } from "./BookDetails";
 import { MyAnnotations, type KeptAnnotations } from "./annotations/MyAnnotations";
 import { DeleteAccount } from "./DeleteAccount";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
+import { BookCover } from "./library/BookCover";
 import { MyLibrary } from "./library/MyLibrary";
+import { coverBooks } from "./library/rackBooks";
 import { Notices } from "./Notices";
+import { type FoundBooks, OpenLibrary } from "./OpenLibrary";
 import { ReaderView } from "./ReaderView";
 import { type Route, Link, entryState, lastMovement, navigate, paths, useRoute } from "./router";
 import { SignInAgain } from "./SignInAgain";
@@ -33,6 +36,7 @@ export function App() {
   const [signInAgain, setSignInAgain] = useState<{ answer: (token: string | null) => void } | null>(null);
   /** What My Annotations was showing, so that coming back to it finds it as it was. */
   const keptAnnotations = useRef<KeptAnnotations | null>(null);
+  const keptOpenLibrary = useRef<FoundBooks | null>(null);
   const [renewals, setRenewals] = useState(0);
   const route = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -42,6 +46,10 @@ export function App() {
   const [contentTitle, setContentTitle] = useState<{ place: string; title: string } | null>(null);
 
   const [books, setBooks] = useState<Book[]>([]);
+  const covers = useMemo(
+    () => coverBooks(books.map((b) => ({ key: b.id, title: b.title, author: b.authors[0]?.name ?? "", subjects: b.subjects }))),
+    [books]
+  );
   const [booksTotal, setBooksTotal] = useState(0);
   const [moreLoading, setMoreLoading] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
@@ -270,6 +278,7 @@ export function App() {
   function leaveAccount(farewell: string | null = null) {
     localStorage.removeItem("readsphere_token");
     keptAnnotations.current = null;
+    keptOpenLibrary.current = null;
     setToken(null);
     setUser(null);
     setStatusMessage(farewell);
@@ -377,7 +386,7 @@ export function App() {
   // Below 1024px the full navigation no longer fits beside the brand, so signed-in users get a menu.
   const navItemSize = "min-h-11 px-3 py-1.5 min-[1024px]:min-h-0";
   const navLinkClass = (target: Route["page"]) =>
-    `flex items-center rounded ${navItemSize} ${route.page === target ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+    `flex items-center rounded ${navItemSize} ${route.page === target ? "bg-ink text-white" : "text-ink hover:bg-bright-strong"}`;
 
   const navLink = (target: Route["page"], href: string, label: string) => (
     <Link
@@ -391,14 +400,14 @@ export function App() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-page text-ink">
       <a
         href="#main"
         onClick={(e) => {
           e.preventDefault();
           mainRef.current?.focus();
         }}
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-indigo-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-action focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white"
       >
         Skip to content
       </a>
@@ -406,17 +415,17 @@ export function App() {
         {hasMoved ? pageTitle : ""}
       </p>
       <header
-        className="border-b border-slate-800 bg-slate-900/80 backdrop-blur"
+        className="bg-bright text-ink"
         onKeyDown={(e) => {
           if (e.key === "Escape") closeMenu();
         }}
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-1.5 gap-y-3 px-4 py-3 min-[1024px]:flex-nowrap min-[1024px]:gap-0 min-[1024px]:py-4">
           <div className="flex flex-1 flex-wrap items-center gap-x-2 min-[1024px]:block min-[1024px]:flex-initial">
-            <span className="whitespace-nowrap text-lg font-semibold tracking-tight text-indigo-400 min-[1024px]:whitespace-normal">
+            <span className="whitespace-nowrap text-lg font-book font-bold tracking-tight min-[1024px]:whitespace-normal">
               ReadSphere AI
             </span>
-            <span className="whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300 min-[1024px]:ml-2 min-[1024px]:whitespace-normal">
+            <span className="whitespace-nowrap rounded bg-bright-strong px-2 py-0.5 text-xs min-[1024px]:ml-2 min-[1024px]:whitespace-normal">
               Digital Library v1
             </span>
           </div>
@@ -427,7 +436,7 @@ export function App() {
               aria-expanded={menuOpen}
               aria-controls="primary-nav"
               onClick={() => setMenuOpen((open) => !open)}
-              className={`min-h-11 rounded border border-slate-700 px-3 text-sm text-slate-300 hover:bg-slate-800 min-[1024px]:hidden ${menuOpen ? "bg-slate-800" : ""}`}
+              className={`min-h-11 rounded border border-ink px-3 text-sm hover:bg-bright-strong min-[1024px]:hidden ${menuOpen ? "bg-bright-strong" : ""}`}
             >
               Menu
             </button>
@@ -452,7 +461,7 @@ export function App() {
                     closeMenu();
                     void handleLogout();
                   }}
-                  className={`rounded border border-slate-700 text-left text-slate-300 hover:bg-slate-800 min-[1024px]:text-center ${navItemSize}`}
+                  className={`rounded border border-ink text-left hover:bg-bright-strong min-[1024px]:text-center ${navItemSize}`}
                 >
                   Sign out
                 </button>
@@ -462,7 +471,7 @@ export function App() {
                 <Link
                   href={paths.signIn}
                   aria-current={route.page === "sign-in" ? "page" : undefined}
-                  className={`flex items-center rounded bg-indigo-600 text-white hover:bg-indigo-500 ${navItemSize}`}
+                  className={`flex items-center rounded bg-ink text-white hover:bg-soft ${navItemSize}`}
                 >
                   Sign in
                 </Link>
@@ -475,12 +484,12 @@ export function App() {
       <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8">
         <Notices status={statusMessage} error={errorMessage} />
         {accountError && (
-          <div role="alert" className="mb-4 rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+          <div role="alert" className="mb-4 rounded border border-bad-line bg-bad-wash p-4 text-sm text-bad">
             <p>Your account could not be loaded. You are still signed in.</p>
             <button
               type="button"
               onClick={() => void loadUser(token)}
-              className="mt-3 min-h-11 rounded bg-rose-800 px-4 text-white hover:bg-rose-700"
+              className="mt-3 min-h-11 rounded bg-bad px-4 text-white hover:bg-bad-strong"
             >
               Try again
             </button>
@@ -494,7 +503,7 @@ export function App() {
                 <h1 id="catalogue-heading" className="text-2xl font-bold">
                   Rights-Aware Book Catalogue
                 </h1>
-                <p className="text-sm text-slate-400">
+                <p className="text-sm text-muted">
                   Discover books and open rights-verified editions in the interactive Web Reader.
                 </p>
               </div>
@@ -505,12 +514,12 @@ export function App() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search title or description..."
                   aria-label="Search catalogue"
-                  className="min-w-0 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-400"
+                  className="min-w-0 rounded border border-edge bg-panel px-3 py-2 text-sm text-ink placeholder-muted"
                 />
                 <button
                   type="button"
                   onClick={() => void loadBooks()}
-                  className="rounded bg-slate-800 px-3 py-2 text-sm hover:bg-slate-700"
+                  className="rounded bg-sunken px-3 py-2 text-sm hover:bg-press"
                 >
                   Refresh
                 </button>
@@ -522,54 +531,55 @@ export function App() {
                 ? ""
                 : `${books.length < booksTotal ? `${books.length} of ${booksTotal}` : books.length} ${booksTotal === 1 ? "book" : "books"} listed`}
             </p>
-            {booksLoading && <p className="text-sm text-slate-400">Loading catalogue...</p>}
+            {booksLoading && <p className="text-sm text-muted">Loading catalogue...</p>}
             {booksError && (
-              <div role="alert" className="rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+              <div role="alert" className="rounded border border-bad-line bg-bad-wash p-4 text-sm text-bad">
                 <p>{booksError}</p>
                 <button
                   type="button"
                   onClick={() => void loadBooks()}
-                  className="mt-2 rounded bg-rose-800 px-3 py-1 text-xs text-white"
+                  className="mt-2 rounded bg-bad px-3 py-1 text-xs text-white"
                 >
                   Retry
                 </button>
               </div>
             )}
             {!booksLoading && !booksError && books.length === 0 && (
-              <div className="rounded border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
+              <div className="rounded border border-line bg-panel p-8 text-center text-sm text-muted">
                 No books match your query yet. Sign in as a librarian to add authorized catalogue records.
               </div>
             )}
 
             <div ref={gridRef} className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {books.map((book) => (
+              {books.map((book, index) => (
                 <article
                   key={book.id}
-                  className="flex flex-col justify-between rounded-lg border border-slate-800 bg-slate-900/70 p-4"
+                  className="flex flex-col justify-between rounded-lg border border-line bg-panel p-4"
                 >
-                  <div>
-                    <div className="mb-2 flex items-center justify-between text-xs text-slate-400">
-                      <span className="uppercase">{book.language}</span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5">{book.publication_status}</span>
+                  <div className="flex gap-4">
+                    <BookCover book={covers[index]} coverId={book.open_library_cover} />
+                    <div className="min-w-0 flex-1">
+                      <div className="mb-1 flex items-center justify-between text-xs text-muted">
+                        <span className="uppercase">{book.language}</span>
+                        <span className="rounded bg-sunken px-2 py-0.5">{book.publication_status}</span>
+                      </div>
+                      <h2 className="break-words text-lg font-semibold leading-snug">{book.title}</h2>
+                      {book.authors.length > 0 && (
+                        <p className="mt-1 text-sm text-soft">{book.authors.map((a) => a.name).join(", ")}</p>
+                      )}
+                      {book.description && (
+                        <p className="mt-2 line-clamp-3 text-sm text-muted">{book.description}</p>
+                      )}
                     </div>
-                    <h2 className="text-lg font-semibold text-slate-100">{book.title}</h2>
-                    {book.authors.length > 0 && (
-                      <p className="mt-1 text-xs text-indigo-300">
-                        {book.authors.map((a) => a.name).join(", ")}
-                      </p>
-                    )}
-                    {book.description && (
-                      <p className="mt-2 line-clamp-3 text-sm text-slate-400">{book.description}</p>
-                    )}
                   </div>
-                  <div className="mt-4 flex items-center justify-between border-t border-slate-800 pt-3 text-xs">
-                    <span className="text-slate-400">{book.editions.length} edition(s)</span>
+                  <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs">
+                    <span className="text-muted">{book.editions.length} edition(s)</span>
                     <div className="flex gap-3">
                       {book.editions[0] && (
                         <Link
                           href={paths.reader(book.editions[0].id)}
                           aria-label={`Read ${book.title}`}
-                          className="font-medium text-emerald-400 hover:underline"
+                          className="font-medium text-good hover:underline"
                         >
                           Read
                         </Link>
@@ -577,7 +587,7 @@ export function App() {
                       <Link
                         href={paths.book(book.id)}
                         aria-label={`Details & rights for ${book.title}`}
-                        className="text-indigo-400 hover:underline"
+                        className="text-link hover:underline"
                       >
                         Details & rights
                       </Link>
@@ -588,7 +598,7 @@ export function App() {
             </div>
             {booksTotal > PAGE && books.length > 0 && !booksError && (
               <div className="mt-6 text-center">
-                <p className="text-sm text-slate-300">
+                <p className="text-sm text-soft">
                   {books.length < booksTotal ? `Showing ${books.length} of ${booksTotal} books` : `All ${booksTotal} books shown`}
                 </p>
                 {books.length < booksTotal && (
@@ -596,13 +606,23 @@ export function App() {
                     type="button"
                     aria-disabled={moreLoading}
                     onClick={() => void loadMoreBooks()}
-                    className="mt-3 min-h-11 rounded bg-slate-800 px-6 text-sm hover:bg-slate-700"
+                    className="mt-3 min-h-11 rounded bg-sunken px-6 text-sm hover:bg-press"
                   >
                     {moreLoading ? "Loading…" : "Show more books"}
                   </button>
                 )}
-                <div role="alert">{moreError && <p className="mt-2 text-sm text-rose-300">{moreError}</p>}</div>
+                <div role="alert">{moreError && <p className="mt-2 text-sm text-bad">{moreError}</p>}</div>
               </div>
+            )}
+            {(user || !token) && (
+              <OpenLibrary
+                key={user?.id ?? "guest"}
+                token={token}
+                query={searchQuery}
+                canAdd={isLibrarianOrAdmin}
+                kept={keptOpenLibrary}
+                onAdded={() => void loadBooks()}
+              />
             )}
           </section>
         )}
@@ -620,7 +640,7 @@ export function App() {
         )}
 
         {isPrivate && token && !user && !accountError && page !== "reader" && (
-          <p role="status" className="text-sm text-slate-400">
+          <p role="status" className="text-sm text-muted">
             Loading your account...
           </p>
         )}
@@ -653,12 +673,12 @@ export function App() {
         {route.page === "missing" && (
           <section className="max-w-prose">
             <h1 className="text-2xl font-bold">Page not found</h1>
-            <p className="mt-2 text-sm text-slate-300">
+            <p className="mt-2 text-sm text-soft">
               Nothing lives at this address. The link may be old, or part of it may be missing.
             </p>
             <Link
               href={paths.discover()}
-              className="mt-4 inline-block rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+              className="mt-4 inline-block rounded bg-action px-4 py-2 text-sm font-medium text-white hover:bg-action-strong"
             >
               Go to Discover
             </Link>
@@ -666,29 +686,29 @@ export function App() {
         )}
 
         {page === "sign-in" && !user && (
-          <section className="mx-auto max-w-md rounded-lg border border-slate-800 bg-slate-900 p-6">
+          <section className="mx-auto max-w-md rounded-lg border border-line bg-panel p-6">
             <h1 className="text-xl font-bold">{authMode === "login" ? "Sign in to ReadSphere AI" : "Create Reader Account"}</h1>
             {isPrivate && (
-              <p className="mt-2 text-sm text-slate-300">
+              <p className="mt-2 text-sm text-soft">
                 {route.page === "reader" ? "Books open once you are signed in." : "This page opens once you are signed in."}
               </p>
             )}
             <form onSubmit={handleAuthSubmit} className="mt-4 space-y-4">
               {authMode === "register" && (
                 <div>
-                  <label htmlFor="auth-name" className="block text-sm text-slate-300">Display Name</label>
+                  <label htmlFor="auth-name" className="block text-sm text-soft">Display Name</label>
                   <input
                     id="auth-name"
                     required
                     minLength={2}
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                    className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                   />
                 </div>
               )}
               <div>
-                <label htmlFor="auth-email" className="block text-sm text-slate-300">Email</label>
+                <label htmlFor="auth-email" className="block text-sm text-soft">Email</label>
                 <input
                   id="auth-email"
                   autoComplete="email"
@@ -696,11 +716,11 @@ export function App() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="auth-password" className="block text-sm text-slate-300">Password</label>
+                <label htmlFor="auth-password" className="block text-sm text-soft">Password</label>
                 <input
                   id="auth-password"
                   autoComplete={authMode === "login" ? "current-password" : "new-password"}
@@ -709,17 +729,17 @@ export function App() {
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 />
               </div>
-              <button type="submit" className="w-full rounded bg-indigo-600 py-2 text-sm font-medium text-white hover:bg-indigo-500">
+              <button type="submit" className="w-full rounded bg-action py-2 text-sm font-medium text-white hover:bg-action-strong">
                 {authMode === "login" ? "Sign in" : "Register"}
               </button>
             </form>
             <button
               type="button"
               onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}
-              className="mt-4 text-xs text-indigo-400 hover:underline"
+              className="mt-4 text-xs text-link hover:underline"
             >
               {authMode === "login" ? "Need an account? Register as Reader" : "Already have an account? Sign in"}
             </button>
@@ -729,7 +749,7 @@ export function App() {
         {route.page === "librarian" && user && !isLibrarianOrAdmin && (
           <section className="max-w-prose">
             <h1 className="text-2xl font-bold">For librarians only</h1>
-            <p className="mt-2 text-sm text-slate-300">
+            <p className="mt-2 text-sm text-soft">
               Your account does not have librarian access. An administrator can change that.
             </p>
           </section>
@@ -746,88 +766,88 @@ export function App() {
               onRefreshBooks={refreshBooks}
               onOpenReader={(editionId) => navigate(paths.reader(editionId))}
             />
-            <div className="rounded-lg border border-slate-800 bg-slate-900 p-6">
+            <div className="rounded-lg border border-line bg-panel p-6">
               <h2 className="text-xl font-bold">Add Book</h2>
               <form onSubmit={handleCreateBook} className="mt-4 space-y-4">
               <div>
-                <label htmlFor="new-title" className="block text-sm text-slate-300">Title</label>
+                <label htmlFor="new-title" className="block text-sm text-soft">Title</label>
                 <input
                   id="new-title"
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="new-author" className="block text-sm text-slate-300">Primary Author</label>
+                <label htmlFor="new-author" className="block text-sm text-soft">Primary Author</label>
                 <input
                   id="new-author"
                   value={newAuthor}
                   onChange={(e) => setNewAuthor(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="new-subjects" className="block text-sm text-slate-300">Subjects (comma-separated)</label>
+                <label htmlFor="new-subjects" className="block text-sm text-soft">Subjects (comma-separated)</label>
                 <input
                   id="new-subjects"
                   value={newSubjects}
                   onChange={(e) => setNewSubjects(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="new-description" className="block text-sm text-slate-300">Description</label>
+                <label htmlFor="new-description" className="block text-sm text-soft">Description</label>
                 <textarea
                   id="new-description"
                   rows={2}
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label htmlFor="new-status" className="block text-sm text-slate-300">Publication Status</label>
+                <label htmlFor="new-status" className="block text-sm text-soft">Publication Status</label>
                 <select
                   id="new-status"
                   value={newStatus}
                   onChange={(e) => setNewStatus(e.target.value as "draft" | "published")}
-                  className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
                 >
                   <option value="published">Published</option>
                   <option value="draft">Draft</option>
                 </select>
               </div>
-              <div className="border-t border-slate-800 pt-3">
-                <p className="text-xs text-slate-400">
+              <div className="border-t border-line pt-3">
+                <p className="text-xs text-muted">
                   Full-text chapters require a verified content rights record with documented
                   evidence (licence source, terms, and jurisdiction). Ask an administrator to
                   verify a rights record before attaching an edition and chapters.
                 </p>
               </div>
-              <button type="submit" className="rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
+              <button type="submit" className="rounded bg-action px-4 py-2 text-sm font-medium text-white hover:bg-action-strong">
                 Save Book
               </button>
             </form>
-            <div className="mt-8 border-t border-slate-700 pt-6">
+            <div className="mt-8 border-t border-line pt-6">
               <h2 className="text-xl font-bold">Import an EPUB</h2>
-              <p className="mt-2 text-sm text-slate-400">Import text into a new edition of an existing book. Formatting, images, and the original EPUB are not retained. Maximum file size: 20 MB.</p>
+              <p className="mt-2 text-sm text-muted">Import text into a new edition of an existing book. Formatting, images, and the original EPUB are not retained. Maximum file size: 20 MB.</p>
               <form onSubmit={handleEpubImport} className="mt-4 space-y-3">
                 <label className="block text-sm">Book
-                  <select required value={epubBookId} onChange={e => setEpubBookId(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2">
+                  <select required value={epubBookId} onChange={e => setEpubBookId(e.target.value)} className="mt-1 w-full rounded border border-edge bg-panel p-2">
                     <option value="">Choose a book</option>
                     {allBooks.map(book => <option key={book.id} value={book.id}>{book.title}</option>)}
                   </select>
                 </label>
                 <label className="block text-sm">EPUB file<input required type="file" accept=".epub,application/epub+zip" onChange={e => setEpubFile(e.target.files?.[0] ?? null)} className="mt-1 block w-full text-sm" /></label>
-                <label className="block text-sm">Rights source<input required value={source} onChange={e => setSource(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-                <label className="block text-sm">Licence<input required value={licence} onChange={e => setLicence(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-                <label className="block text-sm">Jurisdiction<input required value={jurisdiction} onChange={e => setJurisdiction(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-                <label className="block text-sm">Evidence of permission<textarea required value={evidence} onChange={e => setEvidence(e.target.value)} placeholder="Licence URL, terms or grant reference" className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-                <label className="block text-sm">Attribution (if required)<input value={attribution} onChange={e => setAttribution(e.target.value)} className="mt-1 w-full rounded border border-slate-700 bg-slate-950 p-2" /></label>
-                <label className="flex gap-2 text-sm text-slate-300"><input required type="checkbox" /> I have verified that these terms permit storage, local processing and display in this jurisdiction.</label>
-                <button disabled={importing} className="rounded bg-indigo-600 px-4 py-2 text-sm disabled:opacity-50">{importing ? "Importing…" : "Verify rights and import"}</button>
+                <label className="block text-sm">Rights source<input required value={source} onChange={e => setSource(e.target.value)} className="mt-1 w-full rounded border border-edge bg-panel p-2" /></label>
+                <label className="block text-sm">Licence<input required value={licence} onChange={e => setLicence(e.target.value)} className="mt-1 w-full rounded border border-edge bg-panel p-2" /></label>
+                <label className="block text-sm">Jurisdiction<input required value={jurisdiction} onChange={e => setJurisdiction(e.target.value)} className="mt-1 w-full rounded border border-edge bg-panel p-2" /></label>
+                <label className="block text-sm">Evidence of permission<textarea required value={evidence} onChange={e => setEvidence(e.target.value)} placeholder="Licence URL, terms or grant reference" className="mt-1 w-full rounded border border-edge bg-panel p-2" /></label>
+                <label className="block text-sm">Attribution (if required)<input value={attribution} onChange={e => setAttribution(e.target.value)} className="mt-1 w-full rounded border border-edge bg-panel p-2" /></label>
+                <label className="flex gap-2 text-sm text-soft"><input required type="checkbox" /> I have verified that these terms permit storage, local processing and display in this jurisdiction.</label>
+                <button disabled={importing} className="rounded bg-action px-4 py-2 text-sm text-white disabled:opacity-50">{importing ? "Importing…" : "Verify rights and import"}</button>
               </form>
             </div>
             </div>
@@ -835,19 +855,19 @@ export function App() {
         )}
 
         {route.page === "profile" && user && (
-          <section className="mx-auto max-w-xl rounded-lg border border-slate-800 bg-slate-900 p-6">
+          <section className="mx-auto max-w-xl rounded-lg border border-line bg-panel p-6">
             <h1 className="text-xl font-bold">Profile & Personal Data Control</h1>
             <dl className="mt-4 space-y-2 text-sm">
               <div>
-                <dt className="text-slate-400">Display Name</dt>
+                <dt className="text-muted">Display Name</dt>
                 <dd>{user.display_name}</dd>
               </div>
               <div>
-                <dt className="text-slate-400">Email</dt>
+                <dt className="text-muted">Email</dt>
                 <dd>{user.email}</dd>
               </div>
               <div>
-                <dt className="text-slate-400">Role</dt>
+                <dt className="text-muted">Role</dt>
                 <dd className="uppercase">{user.role}</dd>
               </div>
             </dl>
@@ -855,7 +875,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleExportProfile()}
-                className="rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
+                className="rounded bg-sunken px-4 py-2 text-sm hover:bg-press"
               >
                 Export My Data (JSON)
               </button>

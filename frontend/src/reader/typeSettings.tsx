@@ -44,7 +44,7 @@ export function TypeControls({ settings, change }: Pick<ReturnType<typeof useTyp
         aria-label={label}
         aria-disabled={next === undefined}
         onClick={() => next !== undefined && change({ size: next })}
-        className={`${button} text-slate-200 hover:bg-slate-800 aria-disabled:text-slate-500 aria-disabled:hover:bg-transparent`}
+        className={`${button} text-ink hover:bg-sunken aria-disabled:text-edge aria-disabled:hover:bg-transparent`}
       >
         <span aria-hidden="true" className={glyph}>
           A
@@ -56,7 +56,7 @@ export function TypeControls({ settings, change }: Pick<ReturnType<typeof useTyp
     <div className="flex flex-wrap items-center gap-x-4">
       <div role="group" aria-label="Text size" className="flex items-center">
         {step(-1, "Smaller text", "text-sm")}
-        <span role="status" className="w-6 text-center text-sm tabular-nums text-slate-300">
+        <span role="status" className="w-6 text-center text-sm tabular-nums text-soft">
           <span className="sr-only">Text size </span>
           {settings.size}
         </span>
@@ -69,7 +69,7 @@ export function TypeControls({ settings, change }: Pick<ReturnType<typeof useTyp
             type="button"
             aria-pressed={settings.spacing === name}
             onClick={() => change({ spacing: name })}
-            className={`${button} ${settings.spacing === name ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+            className={`${button} ${settings.spacing === name ? "bg-ink text-white" : "text-soft hover:bg-sunken"}`}
           >
             {name}
           </button>

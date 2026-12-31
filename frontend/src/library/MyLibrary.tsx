@@ -154,32 +154,32 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
       <h1 id="library-heading" className="text-2xl font-bold">
         My Library
       </h1>
-      <p className="mt-1 text-sm text-slate-400">Your reading history and annotations are private by default.</p>
+      <p className="mt-1 text-sm text-muted">Your reading history and annotations are private by default.</p>
 
       {error ? (
-        <div role="alert" className="mt-6 rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+        <div role="alert" className="mt-6 rounded border border-bad-line bg-bad-wash p-4 text-sm text-bad">
           <p>{error}</p>
-          <button type="button" onClick={() => void load()} className="mt-3 min-h-11 rounded bg-rose-800 px-4 text-white hover:bg-rose-700">
+          <button type="button" onClick={() => void load()} className="mt-3 min-h-11 rounded bg-bad px-4 text-white hover:bg-bad-strong">
             Try again
           </button>
         </div>
       ) : (
         <>
           {empty && (
-            <p className="mt-6 max-w-prose text-slate-200">
+            <p className="mt-6 max-w-prose text-ink">
               The catalogue is empty, so these are sample titles. You can take them down and handle them, but there is nothing inside to read yet.
             </p>
           )}
           {current?.editionId && (
-            <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-slate-200">
+            <p className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-ink">
               <span>
-                You were reading <strong className="font-semibold text-slate-50">{current.title}</strong>
+                You were reading <strong className="font-semibold text-ink">{current.title}</strong>
                 {current.chapter ? `, chapter ${current.chapter}` : ""}.
               </span>
               <Link
                 href={paths.reader(current.editionId)}
                 state={{ from: "library" }}
-                className="flex min-h-11 items-center rounded bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
+                className="flex min-h-11 items-center rounded bg-action px-4 text-sm font-medium text-white hover:bg-action-strong"
               >
                 Resume
               </Link>
@@ -195,9 +195,9 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
                     type="button"
                     aria-pressed={filter === value}
                     onClick={() => setFilter(value)}
-                    className={`min-h-11 rounded px-2 sm:px-3 ${filter === value ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+                    className={`min-h-11 rounded px-2 sm:px-3 ${filter === value ? "bg-ink text-white" : "text-soft hover:bg-sunken"}`}
                   >
-                    {label} <span className="tabular-nums text-slate-300">{count(value)}</span>
+                    {label} <span className="tabular-nums">{count(value)}</span>
                   </button>
                 ))}
               </div>
@@ -207,13 +207,13 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Find by title or author"
                 aria-label="Find a book on the rack"
-                className="min-h-11 w-full rounded border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 placeholder-slate-400 sm:w-64"
+                className="min-h-11 w-full rounded border border-edge bg-panel px-3 text-sm text-ink placeholder-muted sm:w-64"
               />
             </div>
           )}
 
           {openKey && !wantedBook && settled && (
-            <p role="status" className="mt-4 text-sm text-amber-200">
+            <p role="status" className="mt-4 text-sm text-warn">
               The book in this link is not on your rack. It may have been withdrawn.
             </p>
           )}
@@ -224,7 +224,7 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
             ) : shown.length > 0 ? (
               <BookRack books={shown} takenKey={taken?.key ?? null} onPick={(book) => navigate(paths.library(book.key), { state: { overRack: true } })} />
             ) : (
-              <div className="rounded border border-slate-800 bg-slate-900 p-6 text-sm text-slate-300">
+              <div className="rounded border border-line bg-panel p-6 text-sm text-soft">
                 <p>{wanted ? `No books here match “${query.trim()}”.` : "No books here yet."}</p>
                 <button
                   type="button"
@@ -232,7 +232,7 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
                     setFilter("all");
                     setQuery("");
                   }}
-                  className="mt-3 min-h-11 rounded bg-slate-800 px-4 text-white hover:bg-slate-700"
+                  className="mt-3 min-h-11 rounded bg-sunken px-4 text-ink hover:bg-press"
                 >
                   Show all books
                 </button>
@@ -240,7 +240,7 @@ export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryPro
             )}
           </div>
           {lost > 0 && (
-            <p className="mt-4 text-sm text-slate-400">
+            <p className="mt-4 text-sm text-muted">
               {lost === 1 ? "1 book you started is" : `${lost} books you started are`} no longer available to read.
             </p>
           )}

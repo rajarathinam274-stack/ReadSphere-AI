@@ -29,7 +29,7 @@ export function SignInAgain({ email, onDone }: SignInAgainProps) {
 
   return (
     <Dialog title="Your session has ended" onCancel={() => onDone(null)}>
-      <p className="mt-2 text-sm text-slate-300">
+      <p className="mt-2 text-sm text-soft">
         Enter your password to carry on from here. What you were doing will be finished for you.
       </p>
       <form onSubmit={submit} className="mt-4">
@@ -37,7 +37,7 @@ export function SignInAgain({ email, onDone }: SignInAgainProps) {
           Signing in as <strong className="font-semibold">{email}</strong>
         </p>
         <input type="email" autoComplete="username" value={email} readOnly hidden />
-        <label htmlFor="again-password" className="mt-4 block text-sm text-slate-300">
+        <label htmlFor="again-password" className="mt-4 block text-sm text-soft">
           Password
         </label>
         <input
@@ -47,14 +47,14 @@ export function SignInAgain({ email, onDone }: SignInAgainProps) {
           required
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          className="mt-1 min-h-11 w-full rounded border border-slate-700 bg-slate-950 px-3 text-sm"
+          className="mt-1 min-h-11 w-full rounded border border-edge bg-panel px-3 text-sm"
         />
-        <div role="alert">{problem && <p className="mt-2 text-sm text-rose-300">{problem}</p>}</div>
+        <div role="alert">{problem && <p className="mt-2 text-sm text-bad">{problem}</p>}</div>
         <div className="mt-5 flex flex-wrap gap-3">
-          <button type="submit" aria-disabled={busy} className="min-h-11 rounded bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500">
+          <button type="submit" aria-disabled={busy} className="min-h-11 rounded bg-action px-4 text-sm font-medium text-white hover:bg-action-strong">
             {busy ? "Signing in…" : "Sign in and continue"}
           </button>
-          <button type="button" onClick={() => onDone(null)} className="min-h-11 rounded bg-slate-800 px-4 text-sm hover:bg-slate-700">
+          <button type="button" onClick={() => onDone(null)} className="min-h-11 rounded bg-sunken px-4 text-sm hover:bg-press">
             Not now
           </button>
         </div>

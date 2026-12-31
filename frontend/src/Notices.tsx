@@ -16,15 +16,15 @@ export function Notices({ status, error, onDismiss, className = "mb-4 px-4 py-2 
     <div className="!my-0">
       <div role="status">
         {status && (
-          <div className={`rounded border border-emerald-700 bg-emerald-950/60 text-emerald-200 ${className}`}>{status}</div>
+          <div className={`rounded border border-good-line bg-good-wash text-good ${className}`}>{status}</div>
         )}
       </div>
       <div role="alert">
         {error && (
-          <div className={`rounded border border-rose-700 bg-rose-950/60 text-rose-200 ${onDismiss ? "flex items-center justify-between gap-3" : ""} ${className}`}>
+          <div className={`rounded border border-bad-line bg-bad-wash text-bad ${onDismiss ? "flex items-center justify-between gap-3" : ""} ${className}`}>
             {error}
             {onDismiss && (
-              <button type="button" onClick={onDismiss} className="min-h-11 shrink-0 rounded px-3 text-white hover:bg-rose-900">
+              <button type="button" onClick={onDismiss} className="min-h-11 shrink-0 rounded px-3 text-bad hover:bg-panel">
                 Close
               </button>
             )}

@@ -41,18 +41,18 @@ type Unbound = Omit<RackBook, "binding"> & { subjects: string[] };
 
 // Bookcloth and stamping foil, paired so lettering keeps at least 4.5:1 contrast.
 const CLOTHS: [cloth: string, foil: string][] = [
-  ["#1f4535", "#e6c887"],
-  ["#6b1f28", "#efcf9a"],
-  ["#1e3352", "#dfd6c0"],
-  ["#c2902f", "#2a190c"],
-  ["#47273f", "#e8c9a0"],
-  ["#d8cdb4", "#5d1f26"],
-  ["#1c4f57", "#f0e3c4"],
-  ["#8b3a1f", "#f7e2bd"],
-  ["#26241f", "#d9b46c"],
-  ["#8ea3b3", "#1c2328"],
-  ["#4b5126", "#ece2bd"],
-  ["#9aa583", "#24301f"]
+  ["#00695c", "#ffe08a"],
+  ["#b3202c", "#ffe3b0"],
+  ["#1d3f8a", "#ffe9b8"],
+  ["#f2a81d", "#2a190c"],
+  ["#6d2a6b", "#ffd9a0"],
+  ["#fbe6bf", "#8c1d2b"],
+  ["#00728a", "#fff2c9"],
+  ["#bd421c", "#fff0cf"],
+  ["#22303f", "#ffc65c"],
+  ["#8cc3e8", "#14283a"],
+  ["#3a7328", "#fff3bf"],
+  ["#f4a7b9", "#4a1026"]
 ];
 
 // Foil motifs on a 48 by 48 tile, drawn with one stroke weight.
@@ -113,6 +113,25 @@ function bind(books: Unbound[]): RackBook[] {
       }
     };
   });
+}
+
+/** Covers for books listed away from the rack, such as on Discover. */
+export function coverBooks(books: Pick<Unbound, "key" | "title" | "author" | "subjects">[]): RackBook[] {
+  return bind(
+    books.map((book) => ({
+      ...book,
+      description: null,
+      record: null,
+      editionId: null,
+      editionLabel: null,
+      licence: null,
+      status: "unread",
+      progress: 0,
+      chapter: null,
+      lastRead: null,
+      sample: false
+    }))
+  );
 }
 
 function chapterOf(progress: ReadingProgress | undefined): number | null {

@@ -17,15 +17,16 @@
 }
 
 .library,
-.desk {
-  --walnut-light: #72503a;
-  --walnut: #4a3427;
-  --walnut-dark: #33241b;
-  --recess: #150d08;
+.desk,
+.book-cover {
+  --oak-light: #e2b57c;
+  --oak: #d09a5e;
+  --oak-dark: #b57e45;
+  --recess: #6b4320;
   --paper: #f3ebda;
   --paper-edge: #d9ccb0;
-  --ink: #2a2119;
-  --ink-soft: #6a5a49;
+  --print: #2a2119;
+  --print-soft: #6a5a49;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='300'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .24' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .07 0 0 0 0 .035 0 0 0 0 .015 .95 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='1200' height='300' filter='url(%23g)'/%3E%3C/svg%3E");
   --weave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Cpath d='M0 .5H2M2 2.5H4' stroke='%23fff' stroke-opacity='.055'/%3E%3Cpath d='M.5 2V4M2.5 0V2' stroke='%23000' stroke-opacity='.11'/%3E%3C/svg%3E");
 }
@@ -39,13 +40,13 @@
 .rack-top,
 .rack-foot,
 .shelf-edge {
-  background: var(--grain), var(--walnut-light);
+  background: var(--grain), var(--oak-light);
   background-size: 1200px 300px, auto;
 }
 .rack-top {
   height: 18px;
   border-radius: 3px 3px 0 0;
-  box-shadow: inset 0 1px 0 #93684a, inset 0 -4px 5px -2px rgb(0 0 0 / 0.5);
+  box-shadow: inset 0 1px 0 #f3d6a9, inset 0 -4px 5px -2px rgb(0 0 0 / 0.5);
 }
 .rack-foot {
   height: 26px;
@@ -54,7 +55,7 @@
 }
 .rack-frame {
   margin: 0;
-  background: var(--walnut);
+  background: var(--oak);
 }
 .bay {
   position: relative;
@@ -65,9 +66,9 @@
   overflow-clip-margin: 20px;
   /* Boarded back: a groove every 124px. */
   background:
-    linear-gradient(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.45)),
-    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.55) 0 2px, rgb(255 255 255 / 0.05) 2px 3px, #0000 3px 124px),
-    var(--walnut-dark);
+    linear-gradient(rgb(80 45 12 / 0.05), rgb(80 45 12 / 0.4)),
+    repeating-linear-gradient(90deg, rgb(80 45 12 / 0.55) 0 2px, rgb(255 255 255 / 0.2) 2px 3px, #0000 3px 124px),
+    var(--oak-dark);
   box-shadow: inset 0 38px 34px -14px var(--recess), inset 16px 0 20px -12px var(--recess), inset -16px 0 20px -12px var(--recess);
   perspective: 1500px;
   perspective-origin: 50% -70%;
@@ -78,23 +79,23 @@
   height: 170px;
   transform-origin: 50% 100%;
   transform: rotateX(90deg);
-  background: linear-gradient(rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.12)), var(--grain), var(--walnut);
+  background: linear-gradient(rgb(80 45 12 / 0.7), rgb(80 45 12 / 0.08)), var(--grain), var(--oak);
 }
 .shelf-edge {
   position: relative;
   z-index: 60;
   height: 20px;
-  box-shadow: inset 0 1px 0 #93684a, inset 0 -5px 6px -3px rgb(0 0 0 / 0.55);
+  box-shadow: inset 0 1px 0 #f3d6a9, inset 0 -5px 6px -3px rgb(0 0 0 / 0.55);
 }
 .rack-more {
   display: block;
   width: 100%;
   min-height: 48px;
-  background: var(--walnut);
-  color: #f1e3cd;
+  background: var(--oak);
+  color: #2a1a0c;
   font-size: 14px;
 }
-.rack-more:hover { background: #583a27; }
+.rack-more:hover { background: #dfac70; }
 
 .shelved {
   position: relative;
@@ -113,7 +114,7 @@
 .shelved.is-taken { visibility: hidden; }
 .shelved:focus { outline: none; }
 .shelved:focus-visible { z-index: 55 !important; }
-.shelved:focus-visible .block-front { outline: 3px solid #e0e7ff; outline-offset: 2px; }
+.shelved:focus-visible .block-front { outline: 3px solid #fff; outline-offset: 2px; }
 /* Hooked by a finger at the head of the spine, a book tips out towards you. */
 .shelved:focus-visible .shelved-body { transform: translateZ(10px) rotateX(-9deg); }
 @media (hover: hover) {
@@ -258,6 +259,11 @@
     linear-gradient(90deg, rgb(0 0 0 / 0.28), rgb(255 255 255 / 0.16) 2.5%, rgb(0 0 0 / 0.3) 6%, rgb(0 0 0 / 0) 8.5%, rgb(0 0 0 / 0) 70%, rgb(0 0 0 / 0.16)),
     var(--weave);
 }
+/* A cover standing in a list. */
+.book-cover {
+  width: 84px;
+  height: 122px;
+}
 .cover-panel {
   display: flex;
   flex-direction: column;
@@ -290,15 +296,15 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: #f1f5f9;
+  color: #13233a;
   overflow: clip auto;
 }
 .desk::backdrop { background: none; }
-/* A table top under a lamp. */
+/* A table top by a window on the left. */
 .desk-shade {
   position: fixed;
   inset: 0;
-  background: radial-gradient(ellipse 75% 70% at 50% 46%, #0000, rgb(8 5 3 / 0.72)), var(--grain), #2b1e17;
+  background: linear-gradient(rgb(255 240 212 / 0.72), rgb(255 240 212 / 0.5)), var(--grain), #e6b87c;
   background-size: auto, 1200px 300px, auto;
 }
 .desk-layout {
@@ -327,17 +333,17 @@
   flex: none;
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid #8a7565;
-  background: #1c130e;
+  border: 1px solid #7a5630;
+  background: #fffaf1;
   border-radius: 4px;
   font-size: 14px;
-  color: #f1f5f9;
+  color: #13233a;
 }
-.desk-button:hover:not([aria-disabled="true"]) { background: #3a2a20; }
-.desk-button[aria-disabled="true"] { cursor: default; color: #a08e80; border-color: #4a3a30; }
-.desk-button.is-primary { border-color: #4f46e5; background: #4f46e5; font-weight: 500; }
-.desk-button.is-primary:hover { background: #6366f1; }
-.desk :focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+.desk-button:hover:not([aria-disabled="true"]) { background: #ffe7c2; }
+.desk-button[aria-disabled="true"] { cursor: default; color: #7a6650; border-color: #c39c6e; }
+.desk-button.is-primary { border-color: rgb(var(--action)); background: rgb(var(--action)); color: #fff; font-weight: 500; }
+.desk-button.is-primary:hover { background: rgb(var(--action-strong)); }
+.desk :focus-visible { outline: 3px solid #13233a; outline-offset: 2px; }
 
 .desk-stage {
   position: relative;
@@ -363,7 +369,7 @@
   inset: 0;
   border-radius: 2px;
   background: var(--weave), var(--cloth);
-  box-shadow: 0 26px 46px 4px rgb(0 0 0 / 0.6);
+  box-shadow: 24px 28px 36px -12px rgb(80 45 12 / 0.6);
 }
 .block-spine { position: absolute; top: 0; bottom: 0; left: 0; transform-origin: 0 50%; overflow: hidden; }
 .block-pages { position: absolute; background: repeating-linear-gradient(90deg, #ece2cb 0 1px, #c9bb9b 1px 2px); }
@@ -380,7 +386,7 @@
   border-radius: 2px;
   background: var(--weave), var(--cloth);
 }
-.board.is-inside { box-shadow: 0 26px 46px 4px rgb(0 0 0 / 0.5); }
+.board.is-inside { box-shadow: 24px 28px 36px -12px rgb(80 45 12 / 0.55); }
 .page-well { position: absolute; inset: 6px 6px 6px 0; }
 .is-inside .paper { position: absolute; top: 6px; right: 0; }
 
@@ -388,7 +394,7 @@
   position: relative;
   box-sizing: border-box;
   background: var(--paper);
-  color: var(--ink);
+  color: var(--print);
   font-family: "Literata", Georgia, serif;
 }
 .paper.is-right { background: linear-gradient(90deg, rgb(74 52 28 / 0.42), rgb(74 52 28 / 0.12) 5%, #0000 15%), var(--paper); }
@@ -420,7 +426,7 @@
   text-wrap: pretty;
 }
 .title-page > * { flex: none; }
-.title-imprint { margin: auto 0 0; padding-top: 12px; font-size: 12px; line-height: 17px; color: var(--ink-soft); }
+.title-imprint { margin: auto 0 0; padding-top: 12px; font-size: 12px; line-height: 17px; color: var(--print-soft); }
 @media (max-width: 359px) {
   .title-about { -webkit-line-clamp: 3; margin-top: 18px; }
 }
@@ -438,12 +444,12 @@
 }
 .contents-page button:hover .contents-title { text-decoration: underline; text-underline-offset: 3px; }
 .contents-page button:focus-visible,
-.message-page button:focus-visible { outline-color: #4338ca; }
-.contents-number { flex: none; width: 1.6em; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.message-page button:focus-visible { outline-color: rgb(var(--action)); }
+.contents-number { flex: none; width: 1.6em; color: var(--print-soft); font-variant-numeric: tabular-nums; }
 .contents-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .message-page { display: grid; align-content: center; justify-items: center; gap: 20px; height: 100%; font-size: 15px; line-height: 24px; text-align: center; }
-.message-page button { min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); border-radius: 3px; }
+.message-page button { min-height: 44px; padding: 0 18px; border: 1px solid var(--print); border-radius: 3px; }
 
 .endpaper {
   position: absolute;
@@ -460,8 +466,8 @@
   max-width: 62%;
   padding: 22px 26px;
   background: var(--paper);
-  color: var(--ink);
-  outline: 1px solid var(--ink-soft);
+  color: var(--print);
+  outline: 1px solid var(--print-soft);
   outline-offset: -7px;
   text-align: center;
   font: 400 14px/1.3 "Sorts Mill Goudy", Georgia, serif;

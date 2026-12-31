@@ -40,7 +40,7 @@ const entryId = (entry: Entry) => `entry-${entry.item.id}`;
 const deleteButtonId = (entry: Entry) => `delete-${entry.item.id}`;
 const focusOn = (id: string) => document.getElementById(id)?.focus();
 
-const actionClass = "flex min-h-11 items-center rounded px-3 hover:bg-slate-800";
+const actionClass = "flex min-h-11 items-center rounded px-3 hover:bg-sunken";
 
 export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotationsProps) {
   const [data, setData] = useState<Annotations | null>(kept.current?.data ?? null);
@@ -175,12 +175,12 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
       return (
         <div role="group" aria-label={`Delete ${name}`} className="mt-2">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="mr-1 text-slate-200 max-sm:w-full">Delete this {KIND_NAMES[entry.kind].toLowerCase()} for good?</span>
+            <span className="mr-1 text-ink max-sm:w-full">Delete this {KIND_NAMES[entry.kind].toLowerCase()} for good?</span>
             <button
               type="button"
               aria-disabled={deleting}
               onClick={() => void confirmDelete(entry)}
-              className="min-h-11 rounded bg-rose-700 px-4 text-white hover:bg-rose-600"
+              className="min-h-11 rounded bg-bad px-4 text-white hover:bg-bad-strong"
             >
               {deleting ? "Deleting…" : "Delete"}
             </button>
@@ -188,18 +188,18 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
               id={`keep-${entry.item.id}`}
               type="button"
               onClick={() => keep(entry)}
-              className="min-h-11 rounded bg-slate-800 px-4 hover:bg-slate-700"
+              className="min-h-11 rounded bg-sunken px-4 hover:bg-press"
             >
               Keep
             </button>
           </div>
-          <div role="alert">{deleteProblem && <p className="mt-2 text-sm text-rose-300">{deleteProblem}</p>}</div>
+          <div role="alert">{deleteProblem && <p className="mt-2 text-sm text-bad">{deleteProblem}</p>}</div>
         </div>
       );
     }
     return (
       <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 text-sm">
-        <p className="text-slate-400">
+        <p className="text-muted">
           {KIND_NAMES[entry.kind]}, {day(entry.item.created_at)}
           {entry.kind === "notes" && wasEdited(entry.item) && `, edited ${day(entry.item.updated_at)}`}
         </p>
@@ -209,7 +209,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
               href={paths.reader(book.edition_id, chapter)}
               state={{ from: "annotations", highlight: entry.kind === "highlights" ? entry.item.id : undefined }}
               aria-label={`Open in book, ${name}`}
-              className={`${actionClass} text-indigo-300`}
+              className={`${actionClass} text-link`}
             >
               Open in book
             </Link>
@@ -223,7 +223,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
                 startDraft(entry.item);
               }}
               aria-label={`Edit ${name}`}
-              className={`${actionClass} text-indigo-300`}
+              className={`${actionClass} text-link`}
             >
               Edit
             </button>
@@ -233,7 +233,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
             type="button"
             onClick={() => askToDelete(entry)}
             aria-label={`Delete ${name}`}
-            className={`${actionClass} text-slate-300`}
+            className={`${actionClass} text-soft`}
           >
             Delete
           </button>
@@ -253,7 +253,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
       );
     }
     return (
-      <p className="whitespace-pre-line break-words leading-relaxed text-slate-100">
+      <p className="whitespace-pre-line break-words leading-relaxed text-ink">
         {wordsOf(entry) || placeName(entry.item.location)}
       </p>
     );
@@ -264,37 +264,37 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
       <h1 id="annotations-heading" ref={headingRef} tabIndex={-1} className="text-2xl font-bold">
         My Annotations
       </h1>
-      <p className="mt-1 text-sm text-slate-400">Your highlights, notes and bookmarks from every book.</p>
+      <p className="mt-1 text-sm text-muted">Your highlights, notes and bookmarks from every book.</p>
 
       <p role="status" className="sr-only">
         {said}
       </p>
 
       {problem && (
-        <div role="alert" className="mt-6 rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+        <div role="alert" className="mt-6 rounded border border-bad-line bg-bad-wash p-4 text-sm text-bad">
           <p>{problem}</p>
           {data && <p className="mt-1">This is the list as it was when you last opened it.</p>}
           <button
             type="button"
             onClick={() => void load()}
-            className="mt-3 min-h-11 rounded bg-rose-800 px-4 text-white hover:bg-rose-700"
+            className="mt-3 min-h-11 rounded bg-bad px-4 text-white hover:bg-bad-strong"
           >
             Try again
           </button>
         </div>
       )}
       {!data && !problem && (
-        <p role="status" className="mt-6 text-sm text-slate-400">
+        <p role="status" className="mt-6 text-sm text-muted">
           Loading your annotations...
         </p>
       )}
 
       {data && groups.length === 0 && (
-        <div className="mt-6 rounded border border-slate-800 bg-slate-900/60 p-6 text-sm text-slate-300">
+        <div className="mt-6 rounded border border-line bg-panel p-6 text-sm text-soft">
           <p>You have no annotations yet. Select a passage while you read to highlight it, or write a note beside the text.</p>
           <Link
             href={paths.library()}
-            className="mt-4 inline-flex min-h-11 items-center rounded bg-indigo-600 px-4 font-medium text-white hover:bg-indigo-500"
+            className="mt-4 inline-flex min-h-11 items-center rounded bg-action px-4 font-medium text-white hover:bg-action-strong"
           >
             Go to My Library
           </Link>
@@ -311,7 +311,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
                   type="button"
                   aria-pressed={show === kind}
                   onClick={() => choose(kind)}
-                  className={`min-h-11 rounded px-3 ${show === kind ? "bg-slate-700 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+                  className={`min-h-11 rounded px-3 ${show === kind ? "bg-ink text-white" : "text-soft hover:bg-sunken"}`}
                 >
                   {label} <span className="tabular-nums">{count(kind)}</span>
                 </button>
@@ -323,7 +323,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
               onChange={(e) => search(e.target.value)}
               placeholder="Search words or books"
               aria-label="Search my annotations"
-              className="min-h-11 w-full rounded border border-slate-700 bg-slate-900 px-3 text-sm placeholder-slate-400 sm:w-56"
+              className="min-h-11 w-full rounded border border-edge bg-panel px-3 text-sm placeholder-muted sm:w-56"
             />
           </div>
           <p role="status" className="sr-only">
@@ -331,7 +331,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
           </p>
 
           {total === 0 && (
-            <div className="mt-8 text-sm text-slate-300">
+            <div className="mt-8 text-sm text-soft">
               <p className="break-words">
                 {query.trim()
                   ? `No ${show ?? "annotations"} match “${query.trim()}”.`
@@ -345,7 +345,7 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
                   navigate(paths.annotations(), { replace: true });
                   headingRef.current?.focus();
                 }}
-                className="mt-3 min-h-11 rounded bg-slate-800 px-4 hover:bg-slate-700"
+                className="mt-3 min-h-11 rounded bg-sunken px-4 hover:bg-press"
               >
                 Show all annotations
               </button>
@@ -363,18 +363,18 @@ export function MyAnnotations({ token, show, addressQuery, kept }: MyAnnotations
                   </Link>
                 )}
               </h2>
-              <p className="mt-0.5 text-sm text-slate-400">
+              <p className="mt-0.5 text-sm text-muted">
                 {[book.authors.join(", "), book.edition_label].filter(Boolean).join(", ")}
               </p>
               {book.unavailable_reason && (
-                <p className="mt-2 text-sm text-amber-200">
+                <p className="mt-2 text-sm text-warn">
                   This book cannot be opened at the moment. Your annotations are still yours to edit or delete.
                 </p>
               )}
               {[...new Set(entries.map((e) => placeName(e.item.location)))].map((place) => (
                 <div key={place} className="mt-5">
-                  <h3 className="border-b border-slate-800 pb-2 text-sm font-medium text-slate-300">{place}</h3>
-                  <ul className="divide-y divide-slate-800/70">
+                  <h3 className="border-b border-line pb-2 text-sm font-medium text-soft">{place}</h3>
+                  <ul className="divide-y divide-line">
                     {entries
                       .filter((e) => placeName(e.item.location) === place)
                       .map((entry) => (
