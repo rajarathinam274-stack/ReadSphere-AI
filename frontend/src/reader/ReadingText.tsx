@@ -123,7 +123,7 @@ export function ReadingText({ chapter, highlights, colour, style, onHighlight, o
     let held = false;
     const read = () => {
       const body = bodyRef.current;
-      if (held || !body) return;
+      if (held || busy.current || !body) return;
       const passage = selectedPassage(body, text);
       if (samePassage(passage, pickedNow.current)) return;
       cursor.current = null;
@@ -230,7 +230,7 @@ export function ReadingText({ chapter, highlights, colour, style, onHighlight, o
   function onKeyDown(e: KeyboardEvent) {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const target = e.target as HTMLElement;
-    if (target.closest?.("input, textarea, select")) return;
+    if (target.closest?.("input, textarea, select, dialog")) return;
     if (e.key === "Escape" && picked) {
       e.preventDefault();
       cursor.current = null;
@@ -271,6 +271,8 @@ export function ReadingText({ chapter, highlights, colour, style, onHighlight, o
       choose(null);
       setSpoken(done);
     } catch (err) {
+      if (!bodyRef.current) return;
+      choose(pickedNow.current); // signing in again takes the page's selection away
       setProblem(err instanceof ApiError ? err.message : failed);
     } finally {
       busy.current = false;
