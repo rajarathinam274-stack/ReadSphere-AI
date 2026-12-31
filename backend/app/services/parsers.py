@@ -10,6 +10,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 from ebooklib import ITEM_DOCUMENT, epub
@@ -202,6 +203,20 @@ def extract_pdf_chapters(data: bytes) -> tuple[list[ExtractedChapter], bool, dic
     return chapters, needs_ocr, stats
 
 
+def _contents_page_ids(book: epub.EpubBook, docs_by_id: dict) -> set[str]:
+    """Find contents pages declared by an EPUB 3 nav property or an EPUB 2 guide."""
+    guide_paths = {
+        unquote((ref["href"] or "").partition("#")[0])
+        for ref in book.guide
+        if ref["type"] == "toc"
+    }
+    return {
+        item_id
+        for item_id, item in docs_by_id.items()
+        if isinstance(item, epub.EpubNav) or item.get_name() in guide_paths
+    }
+
+
 def extract_epub_chapters(data: bytes) -> tuple[list[ExtractedChapter], dict]:
     """Extract ordered spine chapters from an EPUB archive."""
     tmp_path: str | None = None
@@ -221,14 +236,18 @@ def extract_epub_chapters(data: bytes) -> tuple[list[ExtractedChapter], dict]:
         item.get_id(): item
         for item in book.get_items_of_type(ITEM_DOCUMENT)
     }
+    contents_ids = _contents_page_ids(book, docs_by_id)
     ordered_items = []
     seen_ids: set[str] = set()
-    for spine_id, _linear in getattr(book, "spine", []):
+    for spine_id, linear in getattr(book, "spine", []):
+        if spine_id in contents_ids and linear == "no":
+            continue
         if spine_id in docs_by_id and spine_id not in seen_ids:
             ordered_items.append(docs_by_id[spine_id])
             seen_ids.add(spine_id)
+    # Keep content the spine omits, but not a contents page: it is navigation, not a chapter.
     for item_id, item in docs_by_id.items():
-        if item_id not in seen_ids:
+        if item_id not in seen_ids and item_id not in contents_ids:
             ordered_items.append(item)
 
     chapters: list[ExtractedChapter] = []

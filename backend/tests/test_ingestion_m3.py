@@ -7,6 +7,7 @@ import io
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 HAS_INGESTION_STACK = all(
@@ -112,6 +113,74 @@ def _build_minimal_epub(chapters: list[tuple[str, str]]) -> bytes:
     finally:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
+
+
+def _build_epub_with_contents_page(
+    *, spine: str, contents_properties: str = "", guide: str = ""
+) -> bytes:
+    """Create an EPUB with a contents page, one chapter and notes left out of the spine."""
+    page = '<html xmlns="http://www.w3.org/1999/xhtml"><body>{}</body></html>'
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as archive:
+        archive.writestr("mimetype", "application/epub+zip")
+        archive.writestr(
+            "META-INF/container.xml",
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+            '<rootfiles><rootfile full-path="OEBPS/book.opf" '
+            'media-type="application/oebps-package+xml"/></rootfiles></container>',
+        )
+        archive.writestr(
+            "OEBPS/book.opf",
+            '<package xmlns="http://www.idpf.org/2007/opf" version="3.0">'
+            '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title></metadata>'
+            "<manifest>"
+            f'<item id="contents" href="contents%20page.xhtml" media-type="application/xhtml+xml"'
+            f"{contents_properties}/>"
+            '<item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>'
+            '<item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/>'
+            f"</manifest><spine>{spine}</spine>{guide}</package>",
+        )
+        archive.writestr(
+            "OEBPS/contents page.xhtml",
+            page.format('<nav><h1>Contents</h1><ol><li><a href="one.xhtml">1</a></li></ol></nav>'),
+        )
+        archive.writestr("OEBPS/one.xhtml", page.format("<h1>One</h1><p>First chapter.</p>"))
+        archive.writestr("OEBPS/notes.xhtml", page.format("<h1>Notes</h1><p>A note.</p>"))
+    return buf.getvalue()
+
+
+@unittest.skipUnless(HAS_INGESTION_STACK, "Ingestion dependencies not installed")
+class EpubContentsPageTests(unittest.TestCase):
+    NAV = ' properties="nav"'
+    GUIDE = '<guide><reference type="toc" href="contents%20page.xhtml#top"/></guide>'
+
+    def _titles(self, **package: str) -> list[str]:
+        from app.services.parsers import extract_epub_chapters
+
+        chapters, _ = extract_epub_chapters(_build_epub_with_contents_page(**package))
+        return [chapter.title for chapter in chapters]
+
+    def test_contents_page_missing_from_spine_is_not_a_chapter(self) -> None:
+        titles = self._titles(spine='<itemref idref="one"/>', contents_properties=self.NAV)
+        self.assertEqual(titles, ["One", "Notes"])
+
+    def test_non_linear_contents_page_is_not_a_chapter(self) -> None:
+        titles = self._titles(
+            spine='<itemref idref="one"/><itemref idref="contents" linear="no"/>',
+            contents_properties=self.NAV,
+        )
+        self.assertEqual(titles, ["One", "Notes"])
+
+    def test_epub2_guide_contents_page_missing_from_spine_is_not_a_chapter(self) -> None:
+        titles = self._titles(spine='<itemref idref="one"/>', guide=self.GUIDE)
+        self.assertEqual(titles, ["One", "Notes"])
+
+    def test_contents_page_in_linear_reading_order_is_kept(self) -> None:
+        titles = self._titles(
+            spine='<itemref idref="contents"/><itemref idref="one"/>',
+            contents_properties=self.NAV,
+        )
+        self.assertEqual(titles, ["Contents", "One", "Notes"])
 
 
 @unittest.skipUnless(HAS_INGESTION_STACK, "Ingestion dependencies not installed")
