@@ -206,8 +206,32 @@ class BookOut(BaseModel):
     publication_status: str
     created_at: datetime
     updated_at: datetime
+    open_library_id: str | None = None
+    open_library_cover: int | None = None
     authors: list[AuthorOut]
     editions: list[EditionOut]
+
+
+class OpenLibraryBookOut(BaseModel):
+    id: str
+    title: str
+    subtitle: str | None
+    authors: list[str]
+    first_published: int | None
+    cover: int | None
+    access: Literal["free", "borrow", "none"]
+    book_id: str | None  # this library's own record of the book, when it has one
+
+
+class OpenLibraryPage(BaseModel):
+    items: list[OpenLibraryBookOut]
+    total: int
+    page: int
+    has_more: bool
+
+
+class OpenLibraryAdd(BaseModel):
+    id: str = Field(pattern=r"^OL\d{1,12}W$")
 
 
 class BookListResponse(BaseModel):
