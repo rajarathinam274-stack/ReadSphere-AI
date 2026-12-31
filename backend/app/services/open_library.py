@@ -224,14 +224,21 @@ def details(work_id: str) -> BookDetails:
     if isinstance(description, str):
         # Many end with a rule and links to other records, or a note of where the text came from.
         description = re.split(r"\n\s*-{4,}|\(\[source\]", description, flags=re.IGNORECASE)[0]
-    # Some subjects are codes for lists and collections, such as "nyt:hardcover-fiction=2011".
-    subjects = [
-        " ".join(s.split()) for s in _strings(body.get("subjects")) if not re.search(r"[:=]", s)
-    ]
     return BookDetails(
-        description=_text(description, 2000),
-        subjects=[s for s in dict.fromkeys(subjects) if 0 < len(s) <= 60][:8],
+        description=_text(description, 2000), subjects=_subjects(_strings(body.get("subjects")))
     )
+
+
+def _subjects(given: list[str]) -> list[str]:
+    """The first few plain subjects, each once."""
+    kept: dict[str, str] = {}
+    for subject in (" ".join(s.split()) for s in given):
+        # Some are codes, such as "nyt:hardcover-fiction=2011", or shop categories that repeat the
+        # others, such as "Fiction, science fiction, general".
+        if 0 < len(subject) <= 60 and not re.search(r"[:=,]", subject):
+            # "Science fiction" and "Science-fiction" are one subject.
+            kept.setdefault(re.sub(r"[\W_]+", "", subject).casefold() or subject, subject)
+    return list(kept.values())[:8]
 
 
 def cover(cover_id: int) -> bytes:
