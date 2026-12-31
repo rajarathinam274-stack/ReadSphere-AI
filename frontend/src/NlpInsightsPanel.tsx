@@ -84,9 +84,9 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
     <div className="mt-4 space-y-3 rounded border border-slate-800 bg-slate-950/70 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-indigo-300">
+          <h3 className="text-sm font-semibold text-indigo-300">
             M4 NLP Taxonomy & Concept Provenance
-          </h4>
+          </h3>
           <p className="text-xs text-slate-400">
             TF-IDF classification & normalized concepts with source span evidence.
           </p>
@@ -125,7 +125,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
       </div>
 
       {error && (
-        <div className="rounded border border-rose-800 bg-rose-950/60 px-3 py-1.5 text-xs text-rose-200">
+        <div role="alert" className="rounded border border-rose-800 bg-rose-950/60 px-3 py-1.5 text-xs text-rose-200">
           {error}
         </div>
       )}
@@ -135,7 +135,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
           <div>
             <span className="font-semibold text-slate-300">Predicted Categories: </span>
             {analysis.categories.length === 0 ? (
-              <span className="text-slate-500">None yet — run Analyze Edition.</span>
+              <span className="text-slate-400">None yet — run Analyze Edition.</span>
             ) : (
               <span className="inline-flex flex-wrap gap-1.5">
                 {analysis.categories.map((cat) => (
@@ -155,9 +155,9 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
               Extracted Concepts ({analysis.concepts.length})
             </div>
             {analysis.concepts.length === 0 ? (
-              <p className="text-slate-500">No concepts extracted yet.</p>
+              <p className="text-slate-400">No concepts extracted yet.</p>
             ) : (
-              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+              <div role="group" aria-label="Extracted concepts" tabIndex={0} className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                 {analysis.concepts.map((c) => (
                   <div
                     key={c.id}
@@ -180,13 +180,14 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
                         </span>
                         )
                       </span>
-                      <div className="text-[11px] text-slate-500 italic">“{c.source_span}”</div>
+                      <div className="text-[11px] text-slate-400 italic">“{c.source_span}”</div>
                     </div>
                     {canAnalyze && (
                       <div className="flex gap-1">
                         <button
                           type="button"
                           onClick={() => void handleReviewConcept(c.id, "human_reviewed")}
+                          aria-label={`Approve ${c.canonical_name}`}
                           className="rounded border border-emerald-800 px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-950"
                         >
                           Approve
@@ -194,6 +195,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
                         <button
                           type="button"
                           onClick={() => void handleReviewConcept(c.id, "rejected")}
+                          aria-label={`Reject ${c.canonical_name}`}
                           className="rounded border border-rose-800 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-950"
                         >
                           Reject

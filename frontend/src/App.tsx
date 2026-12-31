@@ -1,28 +1,36 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { BookDetails } from "./BookDetails";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
 import { MyLibrary } from "./library/MyLibrary";
-import { NlpInsightsPanel } from "./NlpInsightsPanel";
+import { Notices } from "./Notices";
 import { ReaderView } from "./ReaderView";
+import { type Route, Link, entryState, lastMovement, navigate, paths, useRoute } from "./router";
 import type { Book, ReadingProgress, User } from "./types";
 
-type ViewTab = "discover" | "library" | "reader" | "librarian" | "profile" | "auth";
+const PAGE_TITLES: Partial<Record<Route["page"], string>> = {
+  discover: "Discover",
+  library: "My Library",
+  librarian: "Librarian",
+  profile: "Profile",
+  "sign-in": "Sign in",
+  missing: "Page not found"
+};
 
 export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("readsphere_token"));
   const [user, setUser] = useState<User | null>(null);
-  const [tab, setTab] = useState<ViewTab>("discover");
+  const route = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const [activeEditionId, setActiveEditionId] = useState<string | null>(null);
-  const [startChapter, setStartChapter] = useState<number | undefined>();
-  const [readerCameFrom, setReaderCameFrom] = useState<"discover" | "library">("discover");
+  const mainRef = useRef<HTMLElement>(null);
+  /** Title of the book or chapter on screen, reported by the page that fetched it. */
+  const [contentTitle, setContentTitle] = useState<{ place: string; title: string } | null>(null);
 
   const [books, setBooks] = useState<Book[]>([]);
   const [booksLoading, setBooksLoading] = useState(false);
   const [booksError, setBooksError] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
+  const [searchQuery, setSearchQuery] = useState(route.page === "discover" ? route.query : "");
   const [progressList, setProgressList] = useState<ReadingProgress[]>([]);
 
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
@@ -89,6 +97,57 @@ export function App() {
     void loadBooks();
   }, [loadBooks]);
 
+  const isLibrarianOrAdmin = user?.role === "librarian" || user?.role === "admin";
+  const isPrivate =
+    route.page === "library" || route.page === "reader" || route.page === "librarian" || route.page === "profile";
+  // A private address opened while signed out asks for sign-in there, then carries on to the page.
+  const page = isPrivate && !token ? "sign-in" : route.page;
+
+  useEffect(() => {
+    if (route.page === "sign-in" && user) navigate(paths.discover(), { replace: true });
+  }, [route.page, user]);
+
+  // Reading moves the saved place, so fetch it again on the way back to the rack.
+  const isSignedIn = Boolean(user);
+  useEffect(() => {
+    if (page === "library" && isSignedIn) void loadUser(token);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- signing in already loads it
+  }, [page]);
+
+  // The search is part of the address. Typing updates it once the typing pauses; Back and links set it.
+  const addressQuery = route.page === "discover" ? route.query : null;
+  useEffect(() => {
+    if (addressQuery !== null) setSearchQuery((typed) => (typed.trim() === addressQuery ? typed : addressQuery));
+  }, [addressQuery]);
+  useEffect(() => {
+    if (addressQuery === null || searchQuery.trim() === addressQuery) return;
+    const timer = setTimeout(() => navigate(paths.discover(searchQuery), { replace: true }), 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery, addressQuery]);
+
+  // A new page starts at its top with keyboard focus on its content, as a full page load would.
+  // Which chapter or open book is showing is the business of the reader and the rack.
+  const place =
+    page === "sign-in" ? page : route.page === "book" ? route.bookId : route.page === "reader" ? route.editionId : route.page;
+  const lastPlace = useRef<string | null>(null);
+  const [hasMoved, setHasMoved] = useState(false);
+  useEffect(() => {
+    if (lastPlace.current === place) return;
+    const arriving = lastPlace.current === null;
+    lastPlace.current = place;
+    if (arriving) return;
+    setHasMoved(true);
+    setMenuOpen(false);
+    mainRef.current?.focus({ preventScroll: true });
+    if (lastMovement() !== "back-forward") window.scrollTo(0, 0);
+  }, [place]);
+
+  const reportTitle = useCallback((title: string) => setContentTitle({ place, title }), [place]);
+  const pageTitle = PAGE_TITLES[page] ?? (contentTitle?.place === place ? contentTitle.title : "");
+  useEffect(() => {
+    document.title = pageTitle ? `${pageTitle} | ReadSphere AI` : "ReadSphere AI";
+  }, [pageTitle]);
+
   async function handleAuthSubmit(e: FormEvent) {
     e.preventDefault();
     setErrorMessage(null);
@@ -101,7 +160,7 @@ export function App() {
       const res = await api.login({ email, password });
       localStorage.setItem("readsphere_token", res.access_token);
       setToken(res.access_token);
-      setTab("discover");
+      setStatusMessage(null);
       setPassword("");
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Authentication failed.");
@@ -119,7 +178,7 @@ export function App() {
     localStorage.removeItem("readsphere_token");
     setToken(null);
     setUser(null);
-    setTab("discover");
+    navigate(paths.discover());
   }
 
   async function handleCreateBook(e: FormEvent) {
@@ -149,7 +208,7 @@ export function App() {
           "rights record with documented evidence is verified — auto-attaching rights is not allowed."
       );
       await loadBooks();
-      setTab("discover");
+      navigate(paths.discover());
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Failed to create book.");
     }
@@ -197,44 +256,43 @@ export function App() {
     URL.revokeObjectURL(url);
   }
 
-  function openEditionInReader(editionId: string, chapter?: number) {
-    if (!token) {
-      setTab("auth");
-      setErrorMessage("Please sign in to open books in the Reader.");
-      return;
-    }
-    setActiveEditionId(editionId);
-    setStartChapter(chapter);
-    setReaderCameFrom(tab === "library" ? "library" : "discover");
-    setTab("reader");
-  }
-
-  function showBookDetails(book: Book) {
-    setSelectedBook(book);
-    setTab("discover");
-    requestAnimationFrame(() => document.getElementById("book-details")?.scrollIntoView({ block: "center" }));
-  }
-
   function closeMenu() {
     if (!menuOpen) return;
     setMenuOpen(false);
     menuButtonRef.current?.focus();
   }
 
-  function goToTab(next: ViewTab) {
-    setTab(next);
-    closeMenu();
-  }
-
-  const isLibrarianOrAdmin = user?.role === "librarian" || user?.role === "admin";
-
   // Below 880px the full navigation no longer fits beside the brand, so signed-in users get a menu.
   const navItemSize = "min-h-11 px-3 py-1.5 min-[880px]:min-h-0";
-  const navTabClass = (target: ViewTab) =>
-    `rounded text-left min-[880px]:text-center ${navItemSize} ${tab === target ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+  const navLinkClass = (target: Route["page"]) =>
+    `flex items-center rounded ${navItemSize} ${route.page === target ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`;
+
+  const navLink = (target: Route["page"], href: string, label: string) => (
+    <Link
+      href={href}
+      onFollow={closeMenu}
+      aria-current={route.page === target ? "page" : undefined}
+      className={navLinkClass(target)}
+    >
+      {label}
+    </Link>
+  );
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          mainRef.current?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded focus:bg-indigo-600 focus:px-4 focus:py-2.5 focus:text-sm focus:font-medium focus:text-white"
+      >
+        Skip to content
+      </a>
+      <p role="status" className="sr-only">
+        {hasMoved ? pageTitle : ""}
+      </p>
       <header
         className="border-b border-slate-800 bg-slate-900/80 backdrop-blur"
         onKeyDown={(e) => {
@@ -269,43 +327,12 @@ export function App() {
               user ? `w-full flex-col ${menuOpen ? "flex" : "hidden"}` : "flex items-center"
             }`}
           >
-            <button
-              type="button"
-              onClick={() => goToTab("discover")}
-              className={navTabClass("discover")}
-            >
-              Discover
-            </button>
-            {user && (
-              <button
-                type="button"
-                onClick={() => {
-                  void loadUser(token);
-                  goToTab("library");
-                }}
-                className={navTabClass("library")}
-              >
-                My Library
-              </button>
-            )}
-            {isLibrarianOrAdmin && (
-              <button
-                type="button"
-                onClick={() => goToTab("librarian")}
-                className={navTabClass("librarian")}
-              >
-                Librarian
-              </button>
-            )}
+            {navLink("discover", paths.discover(), "Discover")}
+            {user && navLink("library", paths.library(), "My Library")}
+            {isLibrarianOrAdmin && navLink("librarian", paths.librarian, "Librarian")}
             {user ? (
               <>
-                <button
-                  type="button"
-                  onClick={() => goToTab("profile")}
-                  className={navTabClass("profile")}
-                >
-                  {user.display_name} ({user.role})
-                </button>
+                {navLink("profile", paths.profile, `${user.display_name} (${user.role})`)}
                 <button
                   type="button"
                   onClick={() => {
@@ -318,31 +345,24 @@ export function App() {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                onClick={() => setTab("auth")}
-                className={`rounded bg-indigo-600 text-white hover:bg-indigo-500 ${navItemSize}`}
-              >
-                Sign in
-              </button>
+              !token && (
+                <Link
+                  href={paths.signIn}
+                  aria-current={route.page === "sign-in" ? "page" : undefined}
+                  className={`flex items-center rounded bg-indigo-600 text-white hover:bg-indigo-500 ${navItemSize}`}
+                >
+                  Sign in
+                </Link>
+              )
             )}
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8">
-        {statusMessage && (
-          <div className="mb-4 rounded border border-emerald-700 bg-emerald-950/60 px-4 py-2 text-sm text-emerald-200">
-            {statusMessage}
-          </div>
-        )}
-        {errorMessage && (
-          <div className="mb-4 rounded border border-rose-700 bg-rose-950/60 px-4 py-2 text-sm text-rose-200">
-            {errorMessage}
-          </div>
-        )}
+      <main id="main" ref={mainRef} tabIndex={-1} className="mx-auto max-w-6xl px-4 py-8">
+        <Notices status={statusMessage} error={errorMessage} />
 
-        {tab === "discover" && (
+        {page === "discover" && (
           <section aria-labelledby="catalogue-heading">
             <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -360,7 +380,7 @@ export function App() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search title or description..."
                   aria-label="Search catalogue"
-                  className="min-w-0 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500"
+                  className="min-w-0 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-400"
                 />
                 <button
                   type="button"
@@ -372,9 +392,12 @@ export function App() {
               </div>
             </div>
 
+            <p role="status" className="sr-only">
+              {booksLoading || booksError ? "" : `${books.length} ${books.length === 1 ? "book" : "books"} listed`}
+            </p>
             {booksLoading && <p className="text-sm text-slate-400">Loading catalogue...</p>}
             {booksError && (
-              <div className="rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+              <div role="alert" className="rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
                 <p>{booksError}</p>
                 <button
                   type="button"
@@ -416,120 +439,95 @@ export function App() {
                     <span className="text-slate-400">{book.editions.length} edition(s)</span>
                     <div className="flex gap-3">
                       {book.editions[0] && (
-                        <button
-                          type="button"
-                          onClick={() => openEditionInReader(book.editions[0].id)}
+                        <Link
+                          href={paths.reader(book.editions[0].id)}
+                          aria-label={`Read ${book.title}`}
                           className="font-medium text-emerald-400 hover:underline"
                         >
                           Read
-                        </button>
+                        </Link>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setSelectedBook(book)}
+                      <Link
+                        href={paths.book(book.id)}
+                        aria-label={`Details & rights for ${book.title}`}
                         className="text-indigo-400 hover:underline"
                       >
                         Details & rights
-                      </button>
+                      </Link>
                     </div>
                   </div>
                 </article>
               ))}
             </div>
-
-            {selectedBook && (
-              <div id="book-details" className="mt-6 rounded-lg border border-indigo-800 bg-slate-900 p-5">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <h3 className="text-xl font-bold">{selectedBook.title}</h3>
-                    <p className="text-sm text-slate-400">
-                      Subjects: {selectedBook.subjects.length ? selectedBook.subjects.join(", ") : "None recorded"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBook(null)}
-                    className="rounded bg-slate-800 px-2 py-1 text-xs"
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className="mt-4 space-y-2 text-sm">
-                  <h4 className="font-semibold text-slate-200">Editions & Rights Status</h4>
-                  {selectedBook.editions.length === 0 ? (
-                    <p className="text-slate-400">No editions attached yet (metadata-only record).</p>
-                  ) : (
-                    selectedBook.editions.map((ed) => (
-                      <div
-                        key={ed.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950 p-3"
-                      >
-                        <div>
-                          <div className="font-medium">
-                            {ed.edition_label ?? "Standard Edition"} ({ed.format_type})
-                          </div>
-                          <div className="text-xs text-slate-400">
-                            Rights:{" "}
-                            {ed.rights
-                              ? `${ed.rights.licence_name} (${ed.rights.jurisdiction}) — status: ${ed.rights.verification_status}`
-                              : "No rights record attached"}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => openEditionInReader(ed.id)}
-                          className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white hover:bg-indigo-500"
-                        >
-                          Open in Reader
-                        </button>
-                      </div>
-                    ))
-                  )}
-                  {selectedBook.editions[0] && (
-                    <NlpInsightsPanel
-                      token={token}
-                      editionId={selectedBook.editions[0].id}
-                      canAnalyze={isLibrarianOrAdmin}
-                    />
-                  )}
-                </div>
-              </div>
-            )}
           </section>
         )}
 
-        {tab === "library" && user && token && (
-          <MyLibrary
+        {route.page === "book" && (
+          <BookDetails
+            key={route.bookId}
+            bookId={route.bookId}
             token={token}
-            readerName={user.display_name}
-            progress={progressList}
-            onRead={openEditionInReader}
-            onDetails={showBookDetails}
-            onBrowse={() => setTab("discover")}
+            known={books.find((b) => b.id === route.bookId)}
+            catalogueHref={paths.discover(searchQuery)}
+            canAnalyze={isLibrarianOrAdmin}
+            onTitle={reportTitle}
           />
         )}
 
-        {tab === "reader" && token && activeEditionId && (
+        {isPrivate && token && !user && page !== "reader" && (
+          <p role="status" className="text-sm text-slate-400">
+            Loading your account...
+          </p>
+        )}
+
+        {route.page === "library" && user && token && (
+          <MyLibrary token={token} readerName={user.display_name} progress={progressList} openKey={route.openKey} />
+        )}
+
+        {route.page === "reader" && token && (
           <ReaderView
+            key={route.editionId}
             token={token}
-            editionId={activeEditionId}
-            startChapter={startChapter}
-            backLabel={readerCameFrom === "library" ? "Back to My Library" : "Back to Catalogue"}
-            onBack={() => {
-              void loadUser(token);
-              setTab(readerCameFrom);
-            }}
+            editionId={route.editionId}
+            chapter={route.chapter}
+            back={
+              entryState().from === "library"
+                ? { href: paths.library(), label: "Back to My Library" }
+                : { href: paths.discover(searchQuery), label: "Back to Catalogue" }
+            }
+            onTitle={reportTitle}
           />
         )}
 
-        {tab === "auth" && (
+        {route.page === "missing" && (
+          <section className="max-w-prose">
+            <h1 className="text-2xl font-bold">Page not found</h1>
+            <p className="mt-2 text-sm text-slate-300">
+              Nothing lives at this address. The link may be old, or part of it may be missing.
+            </p>
+            <Link
+              href={paths.discover()}
+              className="mt-4 inline-block rounded bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
+            >
+              Go to Discover
+            </Link>
+          </section>
+        )}
+
+        {page === "sign-in" && !user && (
           <section className="mx-auto max-w-md rounded-lg border border-slate-800 bg-slate-900 p-6">
             <h1 className="text-xl font-bold">{authMode === "login" ? "Sign in to ReadSphere AI" : "Create Reader Account"}</h1>
+            {isPrivate && (
+              <p className="mt-2 text-sm text-slate-300">
+                {route.page === "reader" ? "Books open once you are signed in." : "This page opens once you are signed in."}
+              </p>
+            )}
             <form onSubmit={handleAuthSubmit} className="mt-4 space-y-4">
               {authMode === "register" && (
                 <div>
-                  <label className="block text-sm text-slate-300">Display Name</label>
+                  <label htmlFor="auth-name" className="block text-sm text-slate-300">Display Name</label>
                   <input
+                    id="auth-name"
                     required
                     minLength={2}
                     value={displayName}
@@ -539,8 +537,10 @@ export function App() {
                 </div>
               )}
               <div>
-                <label className="block text-sm text-slate-300">Email</label>
+                <label htmlFor="auth-email" className="block text-sm text-slate-300">Email</label>
                 <input
+                  id="auth-email"
+                  autoComplete="email"
                   type="email"
                   required
                   value={email}
@@ -549,8 +549,10 @@ export function App() {
                 />
               </div>
               <div>
-                <label className="block text-sm text-slate-300">Password</label>
+                <label htmlFor="auth-password" className="block text-sm text-slate-300">Password</label>
                 <input
+                  id="auth-password"
+                  autoComplete={authMode === "login" ? "current-password" : "new-password"}
                   type="password"
                   required
                   minLength={8}
@@ -573,20 +575,33 @@ export function App() {
           </section>
         )}
 
-        {tab === "librarian" && isLibrarianOrAdmin && token && (
-          <section className="mx-auto max-w-3xl space-y-6">
+        {route.page === "librarian" && user && !isLibrarianOrAdmin && (
+          <section className="max-w-prose">
+            <h1 className="text-2xl font-bold">For librarians only</h1>
+            <p className="mt-2 text-sm text-slate-300">
+              Your account does not have librarian access. An administrator can change that.
+            </p>
+          </section>
+        )}
+
+        {route.page === "librarian" && isLibrarianOrAdmin && token && (
+          <section aria-labelledby="librarian-heading" className="mx-auto max-w-3xl space-y-6">
+            <h1 id="librarian-heading" className="sr-only">
+              Librarian tools
+            </h1>
             <LibrarianIngestionPanel
               token={token}
               books={books}
               onRefreshBooks={loadBooks}
-              onOpenReader={openEditionInReader}
+              onOpenReader={(editionId) => navigate(paths.reader(editionId))}
             />
             <div className="rounded-lg border border-slate-800 bg-slate-900 p-6">
-              <h1 className="text-xl font-bold">Add Book</h1>
+              <h2 className="text-xl font-bold">Add Book</h2>
               <form onSubmit={handleCreateBook} className="mt-4 space-y-4">
               <div>
-                <label className="block text-sm text-slate-300">Title</label>
+                <label htmlFor="new-title" className="block text-sm text-slate-300">Title</label>
                 <input
+                  id="new-title"
                   required
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
@@ -594,24 +609,27 @@ export function App() {
                 />
               </div>
               <div>
-                <label className="block text-sm text-slate-300">Primary Author</label>
+                <label htmlFor="new-author" className="block text-sm text-slate-300">Primary Author</label>
                 <input
+                  id="new-author"
                   value={newAuthor}
                   onChange={(e) => setNewAuthor(e.target.value)}
                   className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-sm text-slate-300">Subjects (comma-separated)</label>
+                <label htmlFor="new-subjects" className="block text-sm text-slate-300">Subjects (comma-separated)</label>
                 <input
+                  id="new-subjects"
                   value={newSubjects}
                   onChange={(e) => setNewSubjects(e.target.value)}
                   className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="block text-sm text-slate-300">Description</label>
+                <label htmlFor="new-description" className="block text-sm text-slate-300">Description</label>
                 <textarea
+                  id="new-description"
                   rows={2}
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
@@ -619,8 +637,9 @@ export function App() {
                 />
               </div>
               <div>
-                <label className="block text-sm text-slate-300">Publication Status</label>
+                <label htmlFor="new-status" className="block text-sm text-slate-300">Publication Status</label>
                 <select
+                  id="new-status"
                   value={newStatus}
                   onChange={(e) => setNewStatus(e.target.value as "draft" | "published")}
                   className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
@@ -664,7 +683,7 @@ export function App() {
           </section>
         )}
 
-        {tab === "profile" && user && (
+        {route.page === "profile" && user && (
           <section className="mx-auto max-w-xl rounded-lg border border-slate-800 bg-slate-900 p-6">
             <h1 className="text-xl font-bold">Profile & Personal Data Control</h1>
             <dl className="mt-4 space-y-2 text-sm">

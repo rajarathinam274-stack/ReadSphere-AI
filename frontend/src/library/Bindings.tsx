@@ -45,7 +45,7 @@ export function Cover({ book }: { book: RackBook }) {
       <span className="cover-panel">
         <span className="cover-title" style={{ fontSize: `${coverTitleSize(book.title, gothic)}cqw` }}>
           {book.title}
-        </span>
+        </span>{" "}
         {book.author && <span className="cover-author">{book.author}</span>}
       </span>
     </span>

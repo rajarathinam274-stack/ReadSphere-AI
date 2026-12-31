@@ -41,6 +41,8 @@ interface OpenBookProps {
   readerName: string;
   findPlace: () => ShelfPlace | null;
   loadPages: (editionId: string) => Promise<ReaderPayload>;
+  /** Back was pressed: the book should go back to its shelf. */
+  recalled: boolean;
   onClosed: () => void;
   onRead: (editionId: string, chapter?: number) => void;
   onDetails: (book: RackBook) => void;
@@ -75,7 +77,7 @@ function chooseSize(): Size {
 const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
-export function OpenBook({ book, readerName, findPlace, loadPages, onClosed, onRead, onDetails, onBrowse }: OpenBookProps) {
+export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onClosed, onRead, onDetails, onBrowse }: OpenBookProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const shadeRef = useRef<HTMLDivElement>(null);
   const bookRef = useRef<HTMLDivElement>(null);
@@ -396,6 +398,11 @@ export function OpenBook({ book, readerName, findPlace, loadPages, onClosed, onR
     dialog?.close();
     onClosed();
   }, [bend, leaving, onClosed, pose, position, shelfPose, turn]);
+
+  useEffect(() => {
+    if (recalled) void putBack();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one recall, one return
+  }, [recalled]);
 
   function onKeyDown(e: KeyboardEvent) {
     const step = { ArrowRight: 1, PageDown: 1, ArrowLeft: -1, PageUp: -1 }[e.key];

@@ -93,6 +93,8 @@ export const api = {
     return request<BookListResponse>(`/books${suffix}`, {}, token);
   },
 
+  getBook: (bookId: string, token?: string | null) => request<Book>(`/books/${encodeURIComponent(bookId)}`, {}, token),
+
   createBook: (
     token: string,
     payload: {
