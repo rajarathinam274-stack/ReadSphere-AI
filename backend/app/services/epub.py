@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import io
 import posixpath
-from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 from zipfile import BadZipFile, ZipFile
 
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
+
+from app.services.html_text import html_to_text
 
 MAX_UPLOAD = 20 * 1024 * 1024
 MAX_UNCOMPRESSED = 50 * 1024 * 1024
@@ -18,29 +19,6 @@ MAX_ENTRY = 5 * 1024 * 1024
 
 class EpubError(ValueError):
     pass
-
-
-class TextExtractor(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-        self.hidden = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in {"script", "style", "head", "svg"}:
-            self.hidden += 1
-        elif not self.hidden and tag in {"p", "div", "br", "li", "h1", "h2", "h3", "section"}:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag):
-        if tag in {"script", "style", "head", "svg"} and self.hidden:
-            self.hidden -= 1
-        elif not self.hidden and tag in {"p", "div", "li", "h1", "h2", "h3", "section"}:
-            self.parts.append("\n")
-
-    def handle_data(self, data):
-        if not self.hidden:
-            self.parts.append(data)
 
 
 def parse_epub(data: bytes) -> list[tuple[str, str]]:
@@ -88,11 +66,7 @@ def parse_epub(data: bytes) -> list[tuple[str, str]]:
                 )
                 if path == ".." or path.startswith("../"):
                     raise EpubError("Invalid EPUB resource path.")
-                parser = TextExtractor()
-                parser.feed(archive.read(path).decode("utf-8-sig"))
-                text = "\n\n".join(
-                    line.strip() for line in "".join(parser.parts).splitlines() if line.strip()
-                )
+                text = html_to_text(archive.read(path).decode("utf-8-sig"))
                 if text:
                     title = text.splitlines()[0][:300] or f"Chapter {len(chapters) + 1}"
                     chapters.append((title, text))
