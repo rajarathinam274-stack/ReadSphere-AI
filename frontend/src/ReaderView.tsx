@@ -1,8 +1,11 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { Notices } from "./Notices";
 import { Link, entryState, lastMovement, navigate, paths } from "./router";
-import type { Chapter, InBookSearchHit, ReaderPayload } from "./types";
+import { type HighlightColour, ReadingText } from "./reader/ReadingText";
+import { type Passage, chapterIn, placeName } from "./reader/passages";
+import { TypeControls, useTypeSettings } from "./reader/typeSettings";
+import type { Chapter, Highlight, InBookSearchHit, ReaderPayload } from "./types";
 
 interface ReaderViewProps {
   token: string;
@@ -20,6 +23,17 @@ const HIGHLIGHT_STYLES: Record<string, string> = {
   rose: "border-rose-600/60 bg-rose-950/40 text-rose-100"
 };
 
+const KEYS = [
+  ["← →", "Previous or next chapter"],
+  ["Space", "Down a screen (with Shift, up)"],
+  ["Shift + →", "Pick the first word on the screen, then one more word each time"],
+  ["Arrows", "Move the picked word: ← → by word, ↑ ↓ by paragraph"],
+  ["Shift + ↓", "Pick to the end of the paragraph"],
+  ["Enter", "Highlight what you picked"],
+  ["Tab", "Go to the highlight colours"],
+  ["Esc", "Let go of it"]
+];
+
 export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderViewProps) {
   const [data, setData] = useState<ReaderPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,11 +44,20 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
   const [searchLoading, setSearchLoading] = useState(false);
 
   const [bookmarkLabel, setBookmarkLabel] = useState("");
-  const [highlightText, setHighlightText] = useState("");
-  const [highlightColor, setHighlightColor] = useState<"amber" | "emerald" | "sky" | "rose">("amber");
   const [noteContent, setNoteContent] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const { settings, change, style } = useTypeSettings();
+  /** A highlight chosen from the list, until the page has gone to it. */
+  const [sought, setSought] = useState<Highlight | null>(null);
+  const onArrive = useCallback(() => setSought(null), []);
+
+  // Good news steps aside by itself. Problems stay until they are closed.
+  useEffect(() => {
+    if (!actionStatus) return;
+    const timer = setTimeout(() => setActionStatus(null), 5000);
+    return () => clearTimeout(timer);
+  }, [actionStatus]);
 
   const loadReader = useCallback(async () => {
     setLoading(true);
@@ -56,10 +79,9 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
   }, [loadReader]);
 
   const chapters = data?.chapters ?? [];
-  const indexOf = (location: string | undefined) =>
-    chapters.findIndex((c) => location === `chapter:${c.chapter_number}`);
-  const addressIdx = chapter === null ? -1 : indexOf(`chapter:${chapter}`);
-  const activeChapterIdx = addressIdx >= 0 ? addressIdx : Math.max(0, indexOf(data?.reading_progress?.location));
+  const indexOf = (number: number) => chapters.findIndex((c) => c.chapter_number === number);
+  const addressIdx = chapter === null ? -1 : indexOf(chapter);
+  const activeChapterIdx = addressIdx >= 0 ? addressIdx : Math.max(0, indexOf(chapterIn(data?.reading_progress?.location ?? "")));
   const activeChapter: Chapter | undefined = chapters[activeChapterIdx];
   const activeNumber = activeChapter?.chapter_number;
   const currentLocation = activeChapter ? `chapter:${activeNumber}` : "chapter:1";
@@ -107,9 +129,17 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
     const before = lastNumber.current;
     lastNumber.current = activeNumber;
     if (before === undefined || before === activeNumber) return;
+    if (sought && chapterIn(sought.location) === activeNumber) return; // the text goes to the passage instead
     headingRef.current?.focus({ preventScroll: true });
     if (lastMovement() !== "back-forward") headingRef.current?.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of chapter moves the page
   }, [activeNumber]);
+
+  const allHighlights = data?.highlights;
+  const chapterHighlights = useMemo(
+    () => (allHighlights ?? []).filter((h) => chapterIn(h.location) === activeNumber),
+    [allHighlights, activeNumber]
+  );
 
   const title = data
     ? data.book_title + (activeChapter ? `, chapter ${activeNumber}: ${activeChapter.title}` : "")
@@ -168,33 +198,36 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
     setData({ ...data, bookmarks: data.bookmarks.filter((b) => b.id !== id) });
   }
 
-  function handleCaptureSelection() {
-    const selected = window.getSelection()?.toString().trim();
-    if (selected) setHighlightText(selected);
-  }
-
-  async function handleAddHighlight(e: FormEvent) {
-    e.preventDefault();
-    if (!data || !highlightText.trim()) return;
-    setActionError(null);
-    try {
-      const created = await api.createHighlight(token, {
-        edition_id: editionId,
-        location: currentLocation,
-        selected_text: highlightText.trim(),
-        color: highlightColor
-      });
-      setHighlightText("");
-      setData({ ...data, highlights: [created, ...data.highlights] });
-    } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Could not save highlight.");
-    }
+  async function handleHighlight(passage: Passage, color: HighlightColour, old?: Highlight) {
+    if (!activeChapter) return;
+    const created = await api.createHighlight(token, {
+      edition_id: editionId,
+      location: `${currentLocation}:${passage.start}`,
+      selected_text: activeChapter.content_text.slice(passage.start, passage.end),
+      color
+    });
+    setData((now) => now && { ...now, highlights: [created, ...now.highlights] });
+    if (old) await handleDeleteHighlight(old.id);
   }
 
   async function handleDeleteHighlight(id: string) {
-    if (!data) return;
     await api.deleteHighlight(token, id);
-    setData({ ...data, highlights: data.highlights.filter((h) => h.id !== id) });
+    setData((now) => now && { ...now, highlights: now.highlights.filter((h) => h.id !== id) });
+  }
+
+  function goToHighlight(highlight: Highlight) {
+    const idx = indexOf(chapterIn(highlight.location));
+    if (idx < 0) {
+      setActionError("The chapter this highlight was made in is no longer in the book.");
+      return;
+    }
+    setSought(highlight);
+    if (idx !== activeChapterIdx) showChapter(idx, false);
+  }
+
+  function step(by: 1 | -1) {
+    if (chapters[activeChapterIdx + by]) showChapter(activeChapterIdx + by, true);
+    else setActionStatus(by > 0 ? "This is the last chapter." : "This is the first chapter.");
   }
 
   async function handleAddNote(e: FormEvent) {
@@ -249,7 +282,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
           <p className="text-xs text-slate-400">
             {data.edition_label ?? "Edition"} ({data.format_type.toUpperCase()})
             {data.reading_progress
-              ? ` • Progress: ${data.reading_progress.progress}% (${data.reading_progress.location})`
+              ? ` • Progress: ${data.reading_progress.progress}% (${placeName(data.reading_progress.location)})`
               : " • Progress: 0%"}
           </p>
         </div>
@@ -260,11 +293,93 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
         )}
       </div>
 
-      <Notices status={actionStatus} error={actionError} className="mt-4 px-3 py-2 text-xs" />
+      {/* Over the page rather than in it, so a message never pushes the text about. */}
+      <div
+        className={`fixed inset-x-4 bottom-4 z-20 mx-auto max-w-md ${actionStatus || actionError ? "rounded bg-slate-950 shadow-lg shadow-black/50" : ""}`}
+      >
+        <Notices
+          status={actionStatus}
+          error={actionError}
+          onDismiss={() => setActionError(null)}
+          className="px-4 py-2 text-sm"
+        />
+      </div>
 
+      {/* The text comes first, so that phones and the Tab key reach it before the panels beside it. */}
       <div className="grid gap-6 lg:grid-cols-12">
+        {/* Center: Reading Canvas */}
+        <article className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/70 p-4 sm:p-6 lg:col-span-6 lg:col-start-4 lg:row-start-1">
+          {activeChapter ? (
+            <>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4">
+                <TypeControls settings={settings} change={change} />
+                <details className="relative text-sm text-slate-300 max-sm:hidden">
+                  <summary className="flex min-h-11 cursor-pointer items-center rounded px-2 hover:bg-slate-800">Keyboard</summary>
+                  <dl className="absolute right-0 z-10 grid w-96 grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded border border-slate-600 bg-slate-800 p-4 shadow-lg shadow-black/50">
+                    {KEYS.map(([keys, what]) => (
+                      <div key={keys} className="contents">
+                        <dt className="font-medium text-slate-100">{keys}</dt>
+                        <dd>{what}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              </div>
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                data-landing
+                className="mb-6 scroll-mt-4 text-balance border-t border-slate-800 pt-6 text-2xl font-bold"
+              >
+                {activeChapter.title}
+              </h2>
+              <ReadingText
+                key={activeChapter.id}
+                chapter={activeChapter}
+                highlights={chapterHighlights}
+                colour={data.highlights[0]?.color ?? "amber"}
+                style={style}
+                onHighlight={handleHighlight}
+                onRemove={(highlight) => handleDeleteHighlight(highlight.id)}
+                onStep={step}
+                sought={sought && chapterIn(sought.location) === activeNumber ? sought : null}
+                onArrive={onArrive}
+              />
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4 text-sm">
+                <button
+                  type="button"
+                  disabled={activeChapterIdx === 0}
+                  onClick={() => step(-1)}
+                  className="min-h-11 rounded bg-slate-800 px-3 hover:bg-slate-700 disabled:opacity-40"
+                >
+                  Previous Chapter
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveProgress(activeChapterIdx)}
+                  className="min-h-11 rounded bg-indigo-600 px-3 text-white hover:bg-indigo-500"
+                >
+                  Save Reading Position
+                </button>
+                <button
+                  type="button"
+                  disabled={activeChapterIdx >= data.chapters.length - 1}
+                  onClick={() => step(1)}
+                  className="min-h-11 rounded bg-slate-800 px-3 hover:bg-slate-700 disabled:opacity-40"
+                >
+                  Next Chapter
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-slate-400">
+              This edition is rights-verified for display, but no chapters have been ingested yet.
+            </p>
+          )}
+        </article>
+
         {/* Left: Chapters & In-book Search */}
-        <aside aria-label="Chapters and search" className="space-y-4 lg:col-span-3">
+        <aside aria-label="Chapters and search" className="space-y-4 lg:col-span-3 lg:col-start-1 lg:row-start-1">
           <form onSubmit={handleInBookSearch} className="space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
             <label htmlFor="book-search" className="block text-xs font-semibold text-slate-300">
               Search Within Book
@@ -338,63 +453,8 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
           </div>
         </aside>
 
-        {/* Center: Reading Canvas */}
-        <article className="rounded-lg border border-slate-800 bg-slate-900/70 p-6 lg:col-span-6">
-          {activeChapter ? (
-            <>
-              <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-                <div>
-                  <span className="text-xs text-indigo-400">Chapter {activeChapter.chapter_number}</span>
-                  <h2 ref={headingRef} tabIndex={-1} data-landing className="scroll-mt-16 text-xl font-bold">
-                    {activeChapter.title}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCaptureSelection}
-                  className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Use Selected Text for Highlight
-                </button>
-              </div>
-              <div className="whitespace-pre-wrap text-base leading-relaxed text-slate-200">
-                {activeChapter.content_text}
-              </div>
-              <div className="mt-8 flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
-                <button
-                  type="button"
-                  disabled={activeChapterIdx === 0}
-                  onClick={() => showChapter(activeChapterIdx - 1, true)}
-                  className="rounded bg-slate-800 px-3 py-1.5 disabled:opacity-40"
-                >
-                  Previous Chapter
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveProgress(activeChapterIdx)}
-                  className="rounded bg-indigo-600 px-3 py-1.5 text-white"
-                >
-                  Save Reading Position
-                </button>
-                <button
-                  type="button"
-                  disabled={activeChapterIdx >= data.chapters.length - 1}
-                  onClick={() => showChapter(activeChapterIdx + 1, true)}
-                  className="rounded bg-slate-800 px-3 py-1.5 disabled:opacity-40"
-                >
-                  Next Chapter
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-slate-400">
-              This edition is rights-verified for display, but no chapters have been ingested yet.
-            </p>
-          )}
-        </article>
-
         {/* Right: Private Bookmarks, Highlights & Notes */}
-        <aside aria-label="Bookmarks, highlights and notes" className="space-y-4 lg:col-span-3">
+        <aside aria-label="Bookmarks, highlights and notes" className="space-y-4 lg:col-span-3 lg:col-start-10 lg:row-start-1">
           <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Bookmarks</h2>
             <form onSubmit={handleAddBookmark} className="mt-2 flex gap-1.5">
@@ -402,7 +462,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                 aria-label="Bookmark label"
                 value={bookmarkLabel}
                 onChange={(e) => setBookmarkLabel(e.target.value)}
-                placeholder={`Label (${currentLocation})`}
+                placeholder={`Label (${placeName(currentLocation)})`}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
               />
               <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700">
@@ -415,18 +475,17 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                   <button
                     type="button"
                     onClick={() => {
-                      const chNum = Number(bm.location.split(":")[1]);
-                      const idx = data.chapters.findIndex((c) => c.chapter_number === chNum);
+                      const idx = indexOf(chapterIn(bm.location));
                       if (idx >= 0) showChapter(idx, false);
                     }}
                     className="text-left text-indigo-300 hover:underline"
                   >
-                    {bm.label ?? bm.location} ({bm.location})
+                    {bm.label ?? placeName(bm.location)} ({placeName(bm.location)})
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDeleteBookmark(bm.id)}
-                      aria-label={`Delete bookmark ${bm.label ?? bm.location}`}
+                    aria-label={`Delete bookmark ${bm.label ?? placeName(bm.location)}`}
                     className="text-slate-400 hover:text-rose-400"
                   >
                     ×
@@ -438,34 +497,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
 
           <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Highlights</h2>
-            <form onSubmit={handleAddHighlight} className="mt-2 space-y-2">
-              <textarea
-                aria-label="Passage to highlight"
-                rows={2}
-                value={highlightText}
-                onChange={(e) => setHighlightText(e.target.value)}
-                placeholder="Paste or select passage text..."
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <select
-                  aria-label="Highlight colour"
-                  value={highlightColor}
-                  onChange={(e) =>
-                    setHighlightColor(e.target.value as "amber" | "emerald" | "sky" | "rose")
-                  }
-                  className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
-                >
-                  <option value="amber">Amber</option>
-                  <option value="emerald">Emerald</option>
-                  <option value="sky">Sky</option>
-                  <option value="rose">Rose</option>
-                </select>
-                <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700">
-                  Highlight
-                </button>
-              </div>
-            </form>
+            <p className="mt-2 text-xs text-slate-300">Select a passage in the text and choose a colour.</p>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.highlights.map((hl) => (
                 <li
@@ -473,17 +505,23 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                   className={`rounded border p-2 ${HIGHLIGHT_STYLES[hl.color] ?? HIGHLIGHT_STYLES.amber}`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span>“{hl.selected_text}”</span>
+                    <button type="button" onClick={() => goToHighlight(hl)} className="min-w-0 break-words text-left hover:underline">
+                      “{hl.selected_text}”
+                    </button>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteHighlight(hl.id)}
+                      onClick={() =>
+                        void handleDeleteHighlight(hl.id).catch((err) =>
+                          setActionError(err instanceof ApiError ? err.message : "Could not remove the highlight.")
+                        )
+                      }
                       aria-label={`Delete highlight: ${hl.selected_text.slice(0, 60)}`}
                       className="text-slate-400 hover:text-rose-300"
                     >
                       ×
                     </button>
                   </div>
-                  <div className="mt-1 text-[11px] opacity-75">{hl.location}</div>
+                  <div className="mt-1 text-[11px] opacity-75">{placeName(hl.location)}</div>
                 </li>
               ))}
             </ul>
@@ -500,7 +538,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                 rows={3}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
-                placeholder={`Write a private note for ${currentLocation}...`}
+                placeholder={`Write a private note for ${placeName(currentLocation)}...`}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
               />
               <button type="submit" className="w-full rounded bg-indigo-600 py-1.5 text-xs text-white">
@@ -521,7 +559,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                       ×
                     </button>
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-400">{n.location}</div>
+                  <div className="mt-1 text-[11px] text-slate-400">{placeName(n.location)}</div>
                 </li>
               ))}
             </ul>

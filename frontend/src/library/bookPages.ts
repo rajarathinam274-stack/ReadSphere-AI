@@ -1,3 +1,4 @@
+import { bodyStart } from "../reader/passages";
 import type { Chapter } from "../types";
 
 export interface PageBox {
@@ -9,6 +10,7 @@ export type BookPage =
   | { kind: "title" }
   | { kind: "contents"; first: number; count: number }
   | { kind: "text"; chapter: number; opens: boolean; text: string }
+  | { kind: "end" }
   | { kind: "message" };
 
 const GAP = 40;
@@ -23,18 +25,12 @@ export function setAsProse(text: string): string {
   return paragraphs.filter(Boolean).join(`\n${INDENT}`);
 }
 
-/** Imported chapters often begin with their own title, which the page already shows as a heading. */
-function withoutHeading({ title, content_text }: Chapter): string {
-  const [, first, rest] = /^\s*([^\n]+)\n([\s\S]*)$/.exec(content_text) ?? [];
-  return first?.trim().toLowerCase() === title.trim().toLowerCase() && rest?.trim() ? rest : content_text;
-}
-
 /**
- * Split one chapter into pages. The browser lays the chapter out once in page-sized columns, then a
+ * Set the first pages of a chapter, up to `most`. The browser lays the chapter out once in page-sized columns, then a
  * binary search finds the first word of each column. `host` must be in the document but out of sight.
  */
-export function paginateChapter(host: HTMLElement, chapter: Chapter, index: number, box: PageBox): BookPage[] {
-  const text = setAsProse(withoutHeading(chapter));
+export function paginateChapter(host: HTMLElement, chapter: Chapter, index: number, box: PageBox, most: number): BookPage[] {
+  const text = setAsProse(chapter.content_text.slice(bodyStart(chapter)));
   if (!text) return [{ kind: "text", chapter: index, opens: true, text: "This chapter has no text." }];
 
   host.textContent = "";
@@ -58,7 +54,7 @@ export function paginateChapter(host: HTMLElement, chapter: Chapter, index: numb
   };
 
   const pages: BookPage[] = [];
-  const total = columnOf(words.length - 1) + 1;
+  const total = Math.min(most, columnOf(words.length - 1) + 1);
   let start = 0;
   let from = 0;
   for (let column = 0; column < total; column++) {

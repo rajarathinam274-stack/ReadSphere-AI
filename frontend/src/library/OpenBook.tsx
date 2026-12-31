@@ -28,6 +28,7 @@ const BOARD = 6; // how far the boards stand proud of the pages
 const PAGE_PAD = { x: 30, top: 30, bottom: 42 };
 const CONTENTS_ROW = 34;
 const STRIPS = 14;
+const PREVIEW = 4; // pages of text to look at here; the reader has the rest
 const SLIDE = "cubic-bezier(.2,.75,.2,1)";
 
 export interface ShelfPlace {
@@ -102,8 +103,6 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
   const [position, setPosition] = useState(0);
   const [turn, setTurn] = useState<Turn | null>(null);
   const [leaving, setLeaving] = useState(false);
-  /** Page the reader asked for by name. Two chapters can share a spread, so this says which one they mean. */
-  const [aimed, setAimed] = useState<number | null>(null);
   const motion = useRef({ amount: 0, frame: 0, dragging: false, queued: null as number | null });
 
   // ---- the book's own text ------------------------------------------------------------------
@@ -127,6 +126,8 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
   }, [fetchPages]);
 
   const chapters = payload?.chapters;
+  // The book opens at the reader's own chapter, or at the beginning.
+  const opening = (book.status === "reading" && chapters?.find((c) => c.chapter_number === book.chapter)) || chapters?.[0];
 
   useEffect(() => {
     let stopped = false;
@@ -141,35 +142,16 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
       }
       await Promise.allSettled([document.fonts.load("15px Literata"), document.fonts.load("24px 'Sorts Mill Goudy'")]);
       const perPage = Math.max(4, Math.floor((box.height - 56) / CONTENTS_ROW));
-      const laid: BookPage[] = [{ kind: "title" }, ...contentsPages(chapters.length, perPage)];
-      let sliceStart = performance.now();
-      for (let i = 0; i < chapters.length; i++) {
-        if (stopped) return;
-        laid.push(...paginateChapter(host, chapters[i], i, box));
-        // Long books are laid out in short bursts so the page turns stay smooth.
-        if (performance.now() - sliceStart > 10) {
-          setPages([...laid]);
-          await new Promise((r) => setTimeout(r));
-          sliceStart = performance.now();
-        }
-      }
       if (stopped) return;
-      setPages(laid);
+      const text = paginateChapter(host, opening!, chapters.indexOf(opening!), box, PREVIEW);
+      setPages([{ kind: "title" }, ...contentsPages(chapters.length, perPage), ...text, { kind: "end" }]);
       setPaginated(true);
     }
     void layOut();
     return () => {
       stopped = true;
     };
-  }, [chapters, box, book.editionId]);
-
-  const chapterStart = useMemo(() => {
-    const starts = new Map<number, number>();
-    pages.forEach((p, i) => {
-      if (p.kind === "text" && p.opens) starts.set(p.chapter, i);
-    });
-    return starts;
-  }, [pages]);
+  }, [chapters, opening, box, book.editionId]);
 
   // ---- where the book sits ------------------------------------------------------------------
 
@@ -333,24 +315,22 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
     };
   }, []);
 
-  const keep = useRef<{ chapter: number | null; page: number }>({ chapter: null, page: 0 });
+  const keep = useRef({ inText: false, page: 0 });
   const visiblePage = position === 0 ? -1 : single ? rightPage(position, true) : Math.max(0, leftPage(position, false));
   const shownPages = position === 0 ? [] : single ? [pages[visiblePage]] : [pages[leftPage(position, false)], pages[rightPage(position, false)]];
-  const aimedPage = aimed === null ? undefined : pages[aimed];
-  const textPage = [aimedPage && shownPages.includes(aimedPage) ? aimedPage : undefined, ...shownPages].find(
-    (p): p is Extract<BookPage, { kind: "text" }> => p?.kind === "text"
-  );
+  const textPage = shownPages.find((p): p is Extract<BookPage, { kind: "text" }> => p?.kind === "text");
+  const inText = Boolean(textPage);
 
   useEffect(() => {
-    if (paginated) keep.current = { chapter: textPage?.chapter ?? null, page: visiblePage };
-  }, [paginated, textPage?.chapter, visiblePage]);
+    if (paginated) keep.current = { inText, page: visiblePage };
+  }, [paginated, inText, visiblePage]);
 
   useEffect(() => {
-    // Runs when a new layout is ready: page numbers have changed, so go back to the same chapter.
+    // Runs when a new layout is ready: page numbers have changed, so go back to the same part.
     if (!paginated || position === 0) return;
-    const { chapter, page } = keep.current;
-    const target = chapter !== null ? chapterStart.get(chapter) : Math.min(page, pages.length - 1);
-    if (target !== undefined) setPosition(Math.max(1, positionOf(target, single)));
+    const { inText: wasInText, page } = keep.current;
+    const target = wasInText ? pages.findIndex((p) => p.kind === "text") : Math.min(page, pages.length - 1);
+    setPosition(Math.max(1, positionOf(target, single)));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of page size moves the reader
   }, [box, single]);
 
@@ -460,10 +440,17 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
 
   // ---- drawing ------------------------------------------------------------------------------
 
-  const goToPage = (page: number) => {
-    setAimed(page);
-    begin(positionOf(page, single));
-  };
+  let action: { label: string; run: () => void } | null = null;
+  if (book.editionId && opening) {
+    const id = book.editionId;
+    if (book.status === "reading") {
+      action = { label: book.chapter ? `Resume chapter ${book.chapter}` : "Resume reading", run: () => onRead(id) };
+    } else if (book.status === "finished") {
+      action = { label: "Open in reader", run: () => onRead(id) };
+    } else {
+      action = { label: "Start reading", run: () => onRead(id, opening.chapter_number) };
+    }
+  }
 
   function renderPage(index: number): ReactNode {
     const page = pages[index];
@@ -506,30 +493,35 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
         <div className="contents-page">
           <h3>{page.first === 0 ? "Contents" : "Contents, continued"}</h3>
           <ol>
-            {chapters?.slice(page.first, page.first + page.count).map((c, i) => {
-              const start = chapterStart.get(page.first + i);
-              return (
-                <li key={c.id}>
-                  <button type="button" disabled={start === undefined} onClick={() => start !== undefined && goToPage(start)}>
-                    <span className="contents-number">{c.chapter_number}</span>
-                    <span className="contents-title">{c.title}</span>
-                    <span className="contents-folio">{start !== undefined ? start + 1 : ""}</span>
-                  </button>
-                </li>
-              );
-            })}
+            {chapters?.slice(page.first, page.first + page.count).map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => onRead(book.editionId!, c.chapter_number)}>
+                  <span className="contents-number">{c.chapter_number}</span>
+                  <span className="contents-title">{c.title}</span>
+                </button>
+              </li>
+            ))}
           </ol>
         </div>
       );
     }
-    return (
-      <>
-        <div className="leaf-text" style={{ width: box.width, height: box.height }}>
-          {page.opens && <h3>{chapters?.[page.chapter]?.title}</h3>}
-          <div className="leaf-prose">{page.text}</div>
+    if (page.kind === "end") {
+      return (
+        <div className="message-page">
+          <p>The preview ends here. Open the book in the reader to carry on, set the text size and highlight passages.</p>
+          {action && (
+            <button type="button" onClick={action.run}>
+              {action.label}
+            </button>
+          )}
         </div>
-        <span className="folio">{index + 1}</span>
-      </>
+      );
+    }
+    return (
+      <div className="leaf-text" style={{ width: box.width, height: box.height }}>
+        {page.opens && <h3>{chapters?.[page.chapter]?.title}</h3>}
+        <div className="leaf-prose">{page.text}</div>
+      </div>
     );
   }
 
@@ -577,31 +569,11 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
     </div>
   );
 
-  const readingChapter = textPage && chapters ? chapters[textPage.chapter] : null;
-  const canRead = Boolean(book.editionId && chapters?.length);
-  let action: { label: string; run: () => void } | null = null;
-  if (canRead && book.editionId) {
-    const id = book.editionId;
-    const firstChapter = chapters![0].chapter_number;
-    if (readingChapter && readingChapter.chapter_number !== book.chapter) {
-      action = { label: `Read from chapter ${readingChapter.chapter_number}`, run: () => onRead(id, readingChapter.chapter_number) };
-    } else if (book.status === "reading") {
-      action = { label: book.chapter ? `Resume chapter ${book.chapter}` : "Resume reading", run: () => onRead(id) };
-    } else if (book.status === "finished") {
-      action = { label: "Open in reader", run: () => onRead(id) };
-    } else {
-      action = { label: "Start reading", run: () => onRead(id, firstChapter) };
-    }
-  }
-
-  const savedIndex = chapters?.findIndex((c) => c.chapter_number === book.chapter) ?? -1;
-  const savedPage = book.status === "reading" ? chapterStart.get(savedIndex) : undefined;
-  const atSaved = savedPage !== undefined && position === positionOf(savedPage, single);
-
   let where = "Front cover";
   if (position > 0) {
-    if (readingChapter) where = `Chapter ${readingChapter.chapter_number}, page ${pages.indexOf(textPage!) + 1} of ${pages.length}`;
+    if (textPage) where = `Chapter ${chapters?.[textPage.chapter]?.chapter_number}, preview`;
     else if (shownPages.some((p) => p?.kind === "contents")) where = "Contents";
+    else if (shownPages.some((p) => p?.kind === "end")) where = "End of the preview";
     else where = shownPages.some((p) => p?.kind === "title") ? "Title page" : "Inside the book";
   }
 
@@ -699,11 +671,12 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
         </div>
 
         <div className="desk-bar desk-foot">
+          {/* Not `disabled`: a disabled button that holds focus swallows the arrow keys. */}
           <div className="flex items-center justify-center gap-2">
-            <button type="button" className="desk-button" disabled={position === 0 && !turn} onClick={() => turnBy(-1)}>
+            <button type="button" className="desk-button" aria-disabled={position === 0 && !turn} onClick={() => turnBy(-1)}>
               {position === 1 ? "Close cover" : "Previous page"}
             </button>
-            <button type="button" ref={nextRef} className="desk-button" disabled={position >= last && !turn} onClick={() => turnBy(1)}>
+            <button type="button" ref={nextRef} className="desk-button" aria-disabled={position >= last && !turn} onClick={() => turnBy(1)}>
               {position === 0 ? "Open cover" : "Next page"}
             </button>
           </div>
@@ -711,11 +684,6 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
             {where}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {savedPage !== undefined && !atSaved && (
-              <button type="button" className="desk-button" onClick={() => goToPage(savedPage)}>
-                Turn to my place
-              </button>
-            )}
             {action && (
               <button type="button" className="desk-button is-primary" onClick={action.run}>
                 {action.label}

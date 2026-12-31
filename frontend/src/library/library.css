@@ -333,10 +333,10 @@
   font-size: 14px;
   color: #f1f5f9;
 }
-.desk-button:hover:not(:disabled) { background: #3a2a20; }
-.desk-button:disabled { color: #a08e80; border-color: #4a3a30; }
+.desk-button:hover:not([aria-disabled="true"]) { background: #3a2a20; }
+.desk-button[aria-disabled="true"] { cursor: default; color: #a08e80; border-color: #4a3a30; }
 .desk-button.is-primary { border-color: #4f46e5; background: #4f46e5; font-weight: 500; }
-.desk-button.is-primary:hover:not(:disabled) { background: #6366f1; }
+.desk-button.is-primary:hover { background: #6366f1; }
 .desk :focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
 
 .desk-stage {
@@ -405,17 +405,6 @@
 .leaf-text h3 { padding-top: 42px; }
 .leaf-prose { white-space: pre-wrap; orphans: 1; widows: 1; }
 .leaf-measure { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
-.folio {
-  position: absolute;
-  bottom: 14px;
-  left: 0;
-  right: 0;
-  text-align: center;
-  font-size: 12px;
-  line-height: 16px;
-  font-variant-numeric: oldstyle-nums;
-  color: var(--ink-soft);
-}
 
 .title-page { display: flex; flex-direction: column; align-items: center; height: 100%; text-align: center; }
 .title-page h3 { margin: 12% 0 0; font: 400 clamp(24px, 3.1vw, 36px) / 1.12 "Sorts Mill Goudy", Georgia, serif; text-wrap: balance; }
@@ -447,12 +436,11 @@
   line-height: 34px;
   text-align: left;
 }
-.contents-page button:hover:not(:disabled) .contents-title { text-decoration: underline; text-underline-offset: 3px; }
+.contents-page button:hover .contents-title { text-decoration: underline; text-underline-offset: 3px; }
 .contents-page button:focus-visible,
 .message-page button:focus-visible { outline-color: #4338ca; }
 .contents-number { flex: none; width: 1.6em; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .contents-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.contents-folio { flex: none; font-variant-numeric: tabular-nums; }
 
 .message-page { display: grid; align-content: center; justify-items: center; gap: 20px; height: 100%; font-size: 15px; line-height: 24px; text-align: center; }
 .message-page button { min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); border-radius: 3px; }
