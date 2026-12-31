@@ -68,7 +68,7 @@ export function BookRack({ books, takenKey, onPick }: BookRackProps) {
                     data-book={book.key}
                     data-rack={height}
                     className={`shelved ${faceOut ? "is-faced" : ""} ${takenKey === book.key ? "is-taken" : ""}`}
-                    aria-label={`${book.title}${book.author ? ` by ${book.author}` : ""}. ${describeStatus(book)}. Take from the rack`}
+                    aria-label={`${book.title}${book.author ? `, ${book.author}` : ""}. ${describeStatus(book)}. Take from the rack`}
                     onClick={() => onPick(book)}
                     style={{
                       ...bindingVars(book),

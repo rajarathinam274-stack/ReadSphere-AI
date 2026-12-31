@@ -76,4 +76,4 @@
 
 ## Deployment and EPUB
 
-See [Deployment and EPUB imports](docs/DEPLOYMENT.md) for setup, librarian access, and import limitations.
+See [Deployment and EPUB imports](docs/DEPLOYMENT.md) for setup, librarian access, and import limitations. [A small private test on Google Cloud](docs/GOOGLE_CLOUD.md) takes one script.

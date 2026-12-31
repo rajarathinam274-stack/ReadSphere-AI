@@ -11,6 +11,8 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import get_current_user, get_trace_id, require_permission
 from app.database.session import get_db
 from app.models.entities import (
+    Book,
+    BookAuthor,
     Bookmark,
     Chapter,
     Edition,
@@ -20,6 +22,8 @@ from app.models.entities import (
     User,
 )
 from app.schemas import (
+    AnnotatedBookOut,
+    AnnotationsOut,
     BookmarkCreate,
     BookmarkOut,
     ChapterCreate,
@@ -61,7 +65,12 @@ def _load_authorized_edition(
     edition = db.scalar(stmt)
     if edition is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Edition not found.")
+    _check_access(edition, user, operation)
+    return edition
 
+
+def _check_access(edition: Edition, user: User, operation: RightsOperation) -> None:
+    """Refuse unless the book's status, rights and files allow this use of it."""
     can_unpublished = has_permission(user.role, "catalogue:read_unpublished")
     if edition.book.publication_status != "published" and not can_unpublished:
         raise HTTPException(
@@ -102,8 +111,6 @@ def _load_authorized_edition(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Uploaded files for this edition are pending review or restricted.",
         )
-
-    return edition
 
 
 @router.post(
@@ -285,6 +292,47 @@ def upsert_reading_progress(
     db.commit()
     db.refresh(record)
     return record
+
+
+@router.get("/annotations", response_model=AnnotationsOut)
+def list_my_annotations(
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> AnnotationsOut:
+    """Everything the reader has marked or written, with the names of the books it is in."""
+    bookmarks = list_bookmarks(edition_id=None, user=user, db=db)
+    highlights = list_highlights(edition_id=None, user=user, db=db)
+    notes = list_notes(edition_id=None, user=user, db=db)
+    editions = db.scalars(
+        select(Edition)
+        .where(Edition.id.in_({a.edition_id for a in [*bookmarks, *highlights, *notes]}))
+        .options(
+            selectinload(Edition.book)
+            .selectinload(Book.author_links)
+            .selectinload(BookAuthor.author),
+            selectinload(Edition.rights),
+            selectinload(Edition.files),
+        )
+    ).all()
+
+    books: list[AnnotatedBookOut] = []
+    for edition in editions:
+        reason = None
+        try:
+            _check_access(edition, user, RightsOperation.DISPLAY)
+        except HTTPException as exc:
+            reason = str(exc.detail)
+        books.append(
+            AnnotatedBookOut(
+                edition_id=edition.id,
+                book_id=edition.book_id,
+                title=edition.book.title,
+                authors=[link.author.name for link in edition.book.author_links],
+                edition_label=edition.edition_label,
+                unavailable_reason=reason,
+            )
+        )
+    return AnnotationsOut(books=books, bookmarks=bookmarks, highlights=highlights, notes=notes)
 
 
 @router.get("/bookmarks", response_model=list[BookmarkOut])

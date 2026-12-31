@@ -74,20 +74,20 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
 
   if (!token) {
     return (
-      <p className="mt-3 text-xs text-slate-400">
+      <p className="mt-3 text-xs text-muted">
         Sign in to inspect extracted subjects and concepts for authorized editions.
       </p>
     );
   }
 
   return (
-    <div className="mt-4 space-y-3 rounded border border-slate-800 bg-slate-950/70 p-4">
+    <div className="mt-4 space-y-3 rounded border border-line bg-page p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-indigo-300">
+          <h3 className="text-sm font-semibold text-link">
             M4 NLP Taxonomy & Concept Provenance
-          </h4>
-          <p className="text-xs text-slate-400">
+          </h3>
+          <p className="text-xs text-muted">
             TF-IDF classification & normalized concepts with source span evidence.
           </p>
         </div>
@@ -99,7 +99,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
               onChange={(e) =>
                 setClassifier(e.target.value as "logistic_regression" | "linear_svm")
               }
-              className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs"
+              className="rounded border border-edge bg-panel px-2 py-1 text-xs"
             >
               <option value="logistic_regression">TF-IDF + LogReg</option>
               <option value="linear_svm">TF-IDF + LinearSVC</option>
@@ -108,7 +108,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
               type="button"
               disabled={loading}
               onClick={() => void handleRunAnalysis()}
-              className="rounded bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+              className="rounded bg-action px-3 py-1 text-xs font-medium text-white hover:bg-action-strong disabled:opacity-50"
             >
               {loading ? "Analyzing..." : "Analyze Edition"}
             </button>
@@ -116,7 +116,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
               type="button"
               disabled={loading}
               onClick={() => void handleRunBenchmarks()}
-              className="rounded bg-slate-800 px-3 py-1 text-xs text-slate-200 hover:bg-slate-700"
+              className="rounded bg-sunken px-3 py-1 text-xs text-ink hover:bg-press"
             >
               Run Benchmark
             </button>
@@ -125,7 +125,7 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
       </div>
 
       {error && (
-        <div className="rounded border border-rose-800 bg-rose-950/60 px-3 py-1.5 text-xs text-rose-200">
+        <div role="alert" className="rounded border border-bad-line bg-bad-wash px-3 py-1.5 text-xs text-bad">
           {error}
         </div>
       )}
@@ -133,15 +133,15 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
       {analysis && (
         <div className="space-y-3 text-xs">
           <div>
-            <span className="font-semibold text-slate-300">Predicted Categories: </span>
+            <span className="font-semibold text-soft">Predicted Categories: </span>
             {analysis.categories.length === 0 ? (
-              <span className="text-slate-500">None yet — run Analyze Edition.</span>
+              <span className="text-muted">None yet — run Analyze Edition.</span>
             ) : (
               <span className="inline-flex flex-wrap gap-1.5">
                 {analysis.categories.map((cat) => (
                   <span
                     key={cat.id}
-                    className="rounded bg-indigo-950 px-2 py-0.5 text-indigo-200 border border-indigo-800"
+                    className="rounded bg-sunken px-2 py-0.5 text-link border border-line"
                   >
                     {cat.category_name} ({(cat.confidence * 100).toFixed(0)}% • {cat.validation_status})
                   </span>
@@ -151,50 +151,52 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
           </div>
 
           <div>
-            <div className="mb-1 font-semibold text-slate-300">
+            <div className="mb-1 font-semibold text-soft">
               Extracted Concepts ({analysis.concepts.length})
             </div>
             {analysis.concepts.length === 0 ? (
-              <p className="text-slate-500">No concepts extracted yet.</p>
+              <p className="text-muted">No concepts extracted yet.</p>
             ) : (
-              <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+              <div role="group" aria-label="Extracted concepts" tabIndex={0} className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
                 {analysis.concepts.map((c) => (
                   <div
                     key={c.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-slate-900/70 p-2"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-panel p-2"
                   >
                     <div>
-                      <span className="font-medium text-slate-100">{c.canonical_name}</span>{" "}
-                      <span className="text-slate-400">
+                      <span className="font-medium text-ink">{c.canonical_name}</span>{" "}
+                      <span className="text-muted">
                         ({c.extraction_method}, conf {c.confidence.toFixed(2)},{" "}
                         <span
                           className={
                             c.validation_status === "human_reviewed"
-                              ? "text-emerald-400"
+                              ? "text-good"
                               : c.validation_status === "rejected"
-                                ? "text-rose-400"
-                                : "text-amber-300"
+                                ? "text-bad"
+                                : "text-warn"
                           }
                         >
                           {c.validation_status}
                         </span>
                         )
                       </span>
-                      <div className="text-[11px] text-slate-500 italic">“{c.source_span}”</div>
+                      <div className="text-[11px] text-muted italic">“{c.source_span}”</div>
                     </div>
                     {canAnalyze && (
                       <div className="flex gap-1">
                         <button
                           type="button"
                           onClick={() => void handleReviewConcept(c.id, "human_reviewed")}
-                          className="rounded border border-emerald-800 px-2 py-0.5 text-[11px] text-emerald-300 hover:bg-emerald-950"
+                          aria-label={`Approve ${c.canonical_name}`}
+                          className="rounded border border-good-line px-2 py-0.5 text-[11px] text-good hover:bg-good-wash"
                         >
                           Approve
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleReviewConcept(c.id, "rejected")}
-                          className="rounded border border-rose-800 px-2 py-0.5 text-[11px] text-rose-300 hover:bg-rose-950"
+                          aria-label={`Reject ${c.canonical_name}`}
+                          className="rounded border border-bad-line px-2 py-0.5 text-[11px] text-bad hover:bg-bad-wash"
                         >
                           Reject
                         </button>
@@ -209,16 +211,16 @@ export function NlpInsightsPanel({ token, editionId, canAnalyze }: NlpInsightsPa
       )}
 
       {evaluations.length > 0 && (
-        <div className="border-t border-slate-800 pt-2 text-xs">
-          <div className="mb-1 font-semibold text-slate-300">Latest Benchmark Run Results</div>
+        <div className="border-t border-line pt-2 text-xs">
+          <div className="mb-1 font-semibold text-soft">Latest Benchmark Run Results</div>
           <div className="grid gap-2 sm:grid-cols-2">
             {evaluations.map((run) => (
-              <div key={run.id} className="rounded border border-slate-800 bg-slate-900 p-2">
-                <div className="font-medium text-slate-200">{run.model_name}</div>
-                <div className="text-[11px] text-slate-400">
+              <div key={run.id} className="rounded border border-line bg-panel p-2">
+                <div className="font-medium text-ink">{run.model_name}</div>
+                <div className="text-[11px] text-muted">
                   {run.task_type} • {run.dataset_version}
                 </div>
-                <div className="mt-1 text-[11px] text-emerald-300">
+                <div className="mt-1 text-[11px] text-good">
                   {run.task_type === "subject_classification"
                     ? `Acc: ${String(run.metrics.accuracy)} • Macro F1: ${String(
                         run.metrics.macro_f1
