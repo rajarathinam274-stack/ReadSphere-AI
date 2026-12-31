@@ -16,6 +16,8 @@ from bs4 import BeautifulSoup
 from ebooklib import ITEM_DOCUMENT, epub
 from pypdf import PdfReader
 
+from app.services.html_text import html_to_text
+
 
 class FileValidationError(ValueError):
     """Raised when an uploaded file fails extension, size, or magic-byte validation."""
@@ -253,11 +255,9 @@ def extract_epub_chapters(data: bytes) -> tuple[list[ExtractedChapter], dict]:
     chapters: list[ExtractedChapter] = []
     for item in ordered_items:
         soup = BeautifulSoup(item.get_content(), "html.parser")
-        for tag in soup(["script", "style"]):
-            tag.decompose()
         heading = soup.find(["h1", "h2", "h3", "title"])
-        title = heading.get_text(" ", strip=True) if heading else ""
-        text = _normalize_text(soup.get_text("\n"))
+        title = " ".join(heading.get_text(" ").split()) if heading else ""
+        text = html_to_text(str(soup))
         if not text:
             continue
         ch_num = len(chapters) + 1
