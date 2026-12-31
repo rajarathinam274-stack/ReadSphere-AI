@@ -169,10 +169,10 @@ export function LibrarianIngestionPanel({
   }
 
   return (
-    <div className="rounded-lg border border-slate-800 bg-slate-900 p-6 space-y-5">
+    <div className="rounded-lg border border-line bg-panel p-6 space-y-5">
       <div>
         <h2 className="text-xl font-bold">PDF / EPUB Content Ingestion Pipeline</h2>
-        <p className="text-xs text-slate-400">
+        <p className="text-xs text-muted">
           Validates rights & magic bytes, stores binaries privately, extracts chapters & chunks idempotently.
         </p>
       </div>
@@ -180,17 +180,17 @@ export function LibrarianIngestionPanel({
       <Notices status={statusMsg} error={errorMsg} className="mt-5 px-3 py-2 text-xs" />
 
       {books.length === 0 ? (
-        <p className="text-sm text-slate-400">Create a book first to attach editions and upload files.</p>
+        <p className="text-sm text-muted">Create a book first to attach editions and upload files.</p>
       ) : (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="target-book" className="block text-xs text-slate-400">Target Book</label>
+              <label htmlFor="target-book" className="block text-xs text-muted">Target Book</label>
               <select
                 id="target-book"
                 value={selectedBook?.id ?? ""}
                 onChange={(e) => setSelectedBookId(e.target.value)}
-                className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                className="mt-1 w-full rounded border border-edge bg-panel px-3 py-2 text-sm"
               >
                 {books.map((b) => (
                   <option key={b.id} value={b.id}>
@@ -200,13 +200,13 @@ export function LibrarianIngestionPanel({
               </select>
             </div>
             <div>
-              <label htmlFor="target-edition" className="block text-xs text-slate-400">Target Edition</label>
+              <label htmlFor="target-edition" className="block text-xs text-muted">Target Edition</label>
               <div className="mt-1 flex flex-wrap gap-2">
                 <select
                   id="target-edition"
                   value={selectedEditionId}
                   onChange={(e) => setSelectedEditionId(e.target.value)}
-                  className="flex-1 rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
+                  className="flex-1 rounded border border-edge bg-panel px-3 py-2 text-sm"
                 >
                   {selectedBook?.editions.length ? (
                     selectedBook.editions.map((ed) => (
@@ -224,7 +224,7 @@ export function LibrarianIngestionPanel({
                   aria-label="Verified Rights Record"
                   value={selectedRightsId}
                   onChange={(e) => setSelectedRightsId(e.target.value)}
-                  className="flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs"
+                  className="flex-1 rounded border border-edge bg-panel px-2 py-1.5 text-xs"
                 >
                   <option value="">Select verified rights record...</option>
                   {rightsList.map((r) => (
@@ -238,13 +238,13 @@ export function LibrarianIngestionPanel({
                   value={editionLabel}
                   onChange={(e) => setEditionLabel(e.target.value)}
                   placeholder="Edition label"
-                  className="w-32 rounded border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs"
+                  className="w-32 rounded border border-edge bg-panel px-2 py-1.5 text-xs"
                 />
                 <button
                   type="button"
                   disabled={!selectedRightsId}
                   onClick={() => void handleAttachEdition()}
-                  className="shrink-0 rounded bg-slate-800 px-3 py-1.5 text-xs text-indigo-300 hover:bg-slate-700 disabled:opacity-50"
+                  className="shrink-0 rounded bg-sunken px-3 py-1.5 text-xs text-link hover:bg-press disabled:opacity-50"
                 >
                   + Attach Edition
                 </button>
@@ -253,8 +253,8 @@ export function LibrarianIngestionPanel({
           </div>
 
           {selectedEditionId && (
-            <form onSubmit={handleUpload} className="space-y-3 rounded border border-slate-800 bg-slate-950/70 p-4">
-              <label htmlFor="edition-file" className="block text-xs font-medium text-slate-300">
+            <form onSubmit={handleUpload} className="space-y-3 rounded border border-line bg-page p-4">
+              <label htmlFor="edition-file" className="block text-xs font-medium text-soft">
                 Upload PDF or EPUB File
               </label>
               <div className="flex flex-wrap items-center gap-3">
@@ -263,19 +263,19 @@ export function LibrarianIngestionPanel({
                   type="file"
                   accept=".pdf,.epub,application/pdf,application/epub+zip"
                   onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                  className="text-xs text-slate-300 file:mr-3 file:rounded file:border-0 file:bg-slate-800 file:px-3 file:py-1.5 file:text-xs file:text-slate-200 hover:file:bg-slate-700"
+                  className="text-xs text-soft file:mr-3 file:rounded file:border-0 file:bg-sunken file:px-3 file:py-1.5 file:text-xs file:text-ink hover:file:bg-slate-700"
                 />
                 <button
                   type="submit"
                   disabled={!selectedFile || uploading}
-                  className="rounded bg-indigo-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
+                  className="rounded bg-action px-4 py-1.5 text-xs font-medium text-white hover:bg-action-strong disabled:opacity-50"
                 >
                   {uploading ? "Ingesting..." : "Upload & Process"}
                 </button>
                 <button
                   type="button"
                   onClick={() => onOpenReader(selectedEditionId)}
-                  className="rounded border border-emerald-700 px-3 py-1.5 text-xs text-emerald-300 hover:bg-emerald-950/40"
+                  className="rounded border border-good-line px-3 py-1.5 text-xs text-good hover:bg-good-wash"
                 >
                   Open in Reader
                 </button>
@@ -285,21 +285,21 @@ export function LibrarianIngestionPanel({
 
           {files.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Private Stored Files
               </h3>
               {files.map((f) => (
                 <div
                   key={f.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950 p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-page p-3 text-xs"
                 >
                   <div>
-                    <div className="font-medium text-slate-200">
+                    <div className="font-medium text-ink">
                       {f.original_filename} ({f.file_format.toUpperCase()} • {f.byte_size} bytes)
                     </div>
-                    <div className="text-slate-400">
+                    <div className="text-muted">
                       SHA-256: {f.sha256_checksum.slice(0, 16)}... • approval:{" "}
-                      <span className="text-slate-300">{f.approval_status}</span>
+                      <span className="text-soft">{f.approval_status}</span>
                       {f.needs_ocr ? " • ⚠ Selective OCR recommended" : ""}
                     </div>
                   </div>
@@ -313,7 +313,7 @@ export function LibrarianIngestionPanel({
                           e.target.value as "approved" | "pending_review" | "restricted"
                         )
                       }
-                      className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs"
+                      className="rounded border border-edge bg-panel px-2 py-1 text-xs"
                     >
                       <option value="approved">approved</option>
                       <option value="pending_review">pending_review</option>
@@ -323,7 +323,7 @@ export function LibrarianIngestionPanel({
                       type="button"
                       onClick={() => void handleDeleteFile(f.id)}
                       aria-label={`Remove ${f.original_filename}`}
-                      className="rounded border border-rose-800 px-2 py-1 text-rose-300 hover:bg-rose-950/60"
+                      className="rounded border border-bad-line px-2 py-1 text-bad hover:bg-bad-wash"
                     >
                       Remove
                     </button>
@@ -335,20 +335,20 @@ export function LibrarianIngestionPanel({
 
           {jobs.length > 0 && (
             <div className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
                 Ingestion Jobs
               </h3>
               {jobs.map((job) => (
                 <div
                   key={job.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950 p-3 text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-line bg-page p-3 text-xs"
                 >
                   <div>
-                    <div className="font-medium text-slate-200">
+                    <div className="font-medium text-ink">
                       Status: <span className="uppercase">{job.status}</span> (stage: {job.stage},
                       attempts: {job.attempts})
                     </div>
-                    <div className="text-slate-400">
+                    <div className="text-muted">
                       Chapters: {String(job.stats.chapters_created ?? 0)} • Chunks:{" "}
                       {String(job.stats.chunks_created ?? 0)}
                       {job.error_message ? ` • Error: ${job.error_message}` : ""}
@@ -357,7 +357,7 @@ export function LibrarianIngestionPanel({
                   <button
                     type="button"
                     onClick={() => void handleRetryJob(job.id)}
-                    className="rounded bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700"
+                    className="rounded bg-sunken px-2.5 py-1 text-xs text-ink hover:bg-press"
                   >
                     Idempotent Re-run
                   </button>

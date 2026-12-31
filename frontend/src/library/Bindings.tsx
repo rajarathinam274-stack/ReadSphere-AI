@@ -30,20 +30,20 @@ export function Spine({ book, fit }: { book: RackBook; fit: SpineFit }) {
   );
 }
 
-function coverTitleSize(title: string, gothic: boolean): number {
+function coverTitleSize(title: string, face: RackBook["binding"]["face"]): number {
   const longest = Math.max(...title.split(/\s+/).map((w) => w.length));
   const base = title.length < 16 ? 14 : title.length < 34 ? 11.5 : title.length < 60 ? 9 : 7;
-  const letter = gothic ? 0.42 : 0.54;
+  const gothic = face === "gothic";
+  const letter = { gothic: 0.42, goudy: 0.54, literata: 0.64 }[face];
   return Math.min(base * (gothic ? 1.35 : 1), 60 / (longest * letter));
 }
 
 /** Front board. All sizes are relative to its own width, so the rack and the open book match exactly. */
 export function Cover({ book }: { book: RackBook }) {
-  const gothic = book.binding.face === "gothic";
   return (
     <span className={`cover face-${book.binding.face}`} style={{ ...bindingVars(book), backgroundImage: motifTile(book.binding.motif, book.binding.foil) }}>
       <span className="cover-panel">
-        <span className="cover-title" style={{ fontSize: `${coverTitleSize(book.title, gothic)}cqw` }}>
+        <span className="cover-title" style={{ fontSize: `${coverTitleSize(book.title, book.binding.face)}cqw` }}>
           {book.title}
         </span>{" "}
         {book.author && <span className="cover-author">{book.author}</span>}

@@ -592,8 +592,8 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
       <div className="desk-layout">
         <div className="desk-bar desk-head">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-slate-100">{book.title}</h2>
-            <p className="truncate text-sm text-slate-300">
+            <h2 className="truncate text-base font-semibold text-ink">{book.title}</h2>
+            <p className="truncate text-sm text-soft">
               {[book.author, describeStatus(book)].filter(Boolean).join(", ")}
             </p>
           </div>
@@ -680,7 +680,7 @@ export function OpenBook({ book, readerName, findPlace, loadPages, recalled, onC
               {position === 0 ? "Open cover" : "Next page"}
             </button>
           </div>
-          <p role="status" className="text-center text-sm tabular-nums text-slate-300">
+          <p role="status" className="text-center text-sm tabular-nums text-soft">
             {where}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2">

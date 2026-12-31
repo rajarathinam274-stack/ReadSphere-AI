@@ -265,17 +265,17 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
   }
 
   if (loading) {
-    return <p role="status" className="text-sm text-slate-400">Loading authorized reader...</p>;
+    return <p role="status" className="text-sm text-muted">Loading authorized reader...</p>;
   }
 
   if (unavailableReason || !data) {
     return (
-      <div role="alert" className="rounded-lg border border-amber-800 bg-amber-950/40 p-6">
-        <h1 className="text-lg font-semibold text-amber-200">Book Unavailable in Reader</h1>
-        <p className="mt-2 text-sm text-amber-100/90">
+      <div role="alert" className="rounded-lg border border-warn-line bg-warn-wash p-6">
+        <h1 className="text-lg font-semibold text-warn">Book Unavailable in Reader</h1>
+        <p className="mt-2 text-sm text-warn">
           {unavailableReason ?? "Access could not be verified."}
         </p>
-        <Link href={back.href} className="mt-4 inline-block rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700">
+        <Link href={back.href} className="mt-4 inline-block rounded bg-sunken px-4 py-2 text-sm hover:bg-press">
           {back.label}
         </Link>
       </div>
@@ -284,13 +284,13 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
         <div>
-          <Link href={back.href} className="mb-1 inline-block text-xs text-indigo-400 hover:underline">
+          <Link href={back.href} className="mb-1 inline-block text-xs text-link hover:underline">
             ← {back.label}
           </Link>
           <h1 className="text-xl font-bold">{data.book_title}</h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted">
             {data.edition_label ?? "Edition"} ({data.format_type.toUpperCase()})
             {data.reading_progress
               ? ` • Progress: ${data.reading_progress.progress}% (${placeName(data.reading_progress.location)})`
@@ -298,7 +298,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
           </p>
         </div>
         {data.attribution_text && (
-          <div className="rounded border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300">
+          <div className="rounded border border-line bg-panel px-3 py-1.5 text-xs text-soft">
             {data.attribution_text}
           </div>
         )}
@@ -306,7 +306,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
 
       {/* Over the page rather than in it, so a message never pushes the text about. */}
       <div
-        className={`fixed inset-x-4 bottom-4 z-20 mx-auto max-w-md ${actionStatus || actionError ? "rounded bg-slate-950 shadow-lg shadow-black/50" : ""}`}
+        className={`fixed inset-x-4 bottom-4 z-20 mx-auto max-w-md ${actionStatus || actionError ? "rounded bg-page shadow-lg shadow-ink/25" : ""}`}
       >
         <Notices
           status={actionStatus}
@@ -319,17 +319,17 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
       {/* The text comes first, so that phones and the Tab key reach it before the panels beside it. */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Center: Reading Canvas */}
-        <article className="min-w-0 rounded-lg border border-slate-800 bg-slate-900/70 p-4 sm:p-6 lg:col-span-6 lg:col-start-4 lg:row-start-1">
+        <article className="min-w-0 rounded-lg border border-line bg-panel p-4 sm:p-6 lg:col-span-6 lg:col-start-4 lg:row-start-1">
           {activeChapter ? (
             <>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4">
                 <TypeControls settings={settings} change={change} />
-                <details className="relative text-sm text-slate-300 max-sm:hidden">
-                  <summary className="flex min-h-11 cursor-pointer items-center rounded px-2 hover:bg-slate-800">Keyboard</summary>
-                  <dl className="absolute right-0 z-10 grid w-96 grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded border border-slate-600 bg-slate-800 p-4 shadow-lg shadow-black/50">
+                <details className="relative text-sm text-soft max-sm:hidden">
+                  <summary className="flex min-h-11 cursor-pointer items-center rounded px-2 hover:bg-sunken">Keyboard</summary>
+                  <dl className="absolute right-0 z-10 grid w-96 grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded border border-edge bg-panel p-4 shadow-lg shadow-ink/25">
                     {KEYS.map(([keys, what]) => (
                       <div key={keys} className="contents">
-                        <dt className="font-medium text-slate-100">{keys}</dt>
+                        <dt className="font-medium text-ink">{keys}</dt>
                         <dd>{what}</dd>
                       </div>
                     ))}
@@ -340,7 +340,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                 ref={headingRef}
                 tabIndex={-1}
                 data-landing
-                className="mb-6 scroll-mt-4 text-balance border-t border-slate-800 pt-6 text-2xl font-bold"
+                className="mb-6 scroll-mt-4 text-balance border-t border-line pt-6 text-2xl font-bold"
               >
                 {activeChapter.title}
               </h2>
@@ -356,19 +356,19 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                 sought={sought && chapterIn(sought.location) === activeNumber ? sought : null}
                 onArrive={onArrive}
               />
-              <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-4 text-sm">
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-sm">
                 <button
                   type="button"
                   disabled={activeChapterIdx === 0}
                   onClick={() => step(-1)}
-                  className="min-h-11 rounded bg-slate-800 px-3 hover:bg-slate-700 disabled:opacity-40"
+                  className="min-h-11 rounded bg-sunken px-3 hover:bg-press disabled:opacity-40"
                 >
                   Previous Chapter
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSaveProgress(activeChapterIdx)}
-                  className="min-h-11 rounded bg-indigo-600 px-3 text-white hover:bg-indigo-500"
+                  className="min-h-11 rounded bg-action px-3 text-white hover:bg-action-strong"
                 >
                   Save Reading Position
                 </button>
@@ -376,14 +376,14 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                   type="button"
                   disabled={activeChapterIdx >= data.chapters.length - 1}
                   onClick={() => step(1)}
-                  className="min-h-11 rounded bg-slate-800 px-3 hover:bg-slate-700 disabled:opacity-40"
+                  className="min-h-11 rounded bg-sunken px-3 hover:bg-press disabled:opacity-40"
                 >
                   Next Chapter
                 </button>
               </div>
             </>
           ) : (
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-muted">
               This edition is rights-verified for display, but no chapters have been ingested yet.
             </p>
           )}
@@ -391,8 +391,8 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
 
         {/* Left: Chapters & In-book Search */}
         <aside aria-label="Chapters and search" className="space-y-4 lg:col-span-3 lg:col-start-1 lg:row-start-1">
-          <form onSubmit={handleInBookSearch} className="space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <label htmlFor="book-search" className="block text-xs font-semibold text-slate-300">
+          <form onSubmit={handleInBookSearch} className="space-y-2 rounded-lg border border-line bg-panel p-3">
+            <label htmlFor="book-search" className="block text-xs font-semibold text-soft">
               Search Within Book
             </label>
             <div className="flex gap-1.5">
@@ -401,17 +401,17 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                 value={bookQuery}
                 onChange={(e) => setBookQuery(e.target.value)}
                 placeholder="Keyword..."
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-edge bg-panel px-2.5 py-1.5 text-xs"
               />
-              <button type="submit" className="rounded bg-indigo-600 px-2.5 py-1.5 text-xs text-white">
+              <button type="submit" className="rounded bg-action px-2.5 py-1.5 text-xs text-white">
                 {searchLoading ? "..." : "Find"}
               </button>
             </div>
             {searchHits !== null && (
               <div className="space-y-1.5 pt-2 text-xs">
-                <div className="flex items-center justify-between text-slate-400">
+                <div className="flex items-center justify-between text-muted">
                   <span role="status">{searchHits.length} chapter match(es)</span>
-                  <button type="button" onClick={() => setSearchHits(null)} className="text-indigo-400">
+                  <button type="button" onClick={() => setSearchHits(null)} className="text-link">
                     Clear
                   </button>
                 </div>
@@ -423,24 +423,24 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                       const idx = data.chapters.findIndex((c) => c.id === hit.chapter_id);
                       if (idx >= 0) showChapter(idx, true);
                     }}
-                    className="block w-full rounded border border-slate-800 bg-slate-950 p-2 text-left hover:border-indigo-700"
+                    className="block w-full rounded border border-line bg-page p-2 text-left hover:border-action"
                   >
-                    <div className="font-medium text-indigo-300">
+                    <div className="font-medium text-link">
                       Ch. {hit.chapter_number}: {hit.chapter_title}
                     </div>
-                    <div className="mt-0.5 text-slate-400">{hit.snippet}</div>
+                    <div className="mt-0.5 text-muted">{hit.snippet}</div>
                   </button>
                 ))}
               </div>
             )}
           </form>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <div className="rounded-lg border border-line bg-panel p-3">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               Chapters ({data.chapters.length})
             </h2>
             {data.chapters.length === 0 ? (
-              <p className="text-xs text-slate-400">No chapters attached to this edition yet.</p>
+              <p className="text-xs text-muted">No chapters attached to this edition yet.</p>
             ) : (
               <ul className="space-y-1">
                 {data.chapters.map((ch, idx) => (
@@ -451,8 +451,8 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                       aria-current={idx === activeChapterIdx ? "true" : undefined}
                       className={`block rounded px-2.5 py-2 text-xs ${
                         idx === activeChapterIdx
-                          ? "bg-indigo-600 text-white"
-                          : "text-slate-300 hover:bg-slate-800"
+                          ? "bg-action text-white"
+                          : "text-soft hover:bg-sunken"
                       }`}
                     >
                       {ch.chapter_number}. {ch.title}
@@ -466,30 +466,30 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
 
         {/* Right: Private Bookmarks, Highlights & Notes */}
         <aside aria-label="Bookmarks, highlights and notes" className="space-y-4 lg:col-span-3 lg:col-start-10 lg:row-start-1">
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Bookmarks</h2>
+          <div className="rounded-lg border border-line bg-panel p-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Bookmarks</h2>
             <form onSubmit={handleAddBookmark} className="mt-2 flex gap-1.5">
               <input
                 aria-label="Bookmark label"
                 value={bookmarkLabel}
                 onChange={(e) => setBookmarkLabel(e.target.value)}
                 placeholder={`Label (${placeName(currentLocation)})`}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+                className="w-full rounded border border-edge bg-panel px-2 py-1 text-xs"
               />
-              <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700">
+              <button type="submit" className="rounded bg-sunken px-2.5 py-1 text-xs hover:bg-press">
                 Save
               </button>
             </form>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.bookmarks.map((bm) => (
-                <li key={bm.id} className="flex items-center justify-between rounded bg-slate-950 px-2.5 py-1.5">
+                <li key={bm.id} className="flex items-center justify-between rounded bg-page px-2.5 py-1.5">
                   <button
                     type="button"
                     onClick={() => {
                       const idx = indexOf(chapterIn(bm.location));
                       if (idx >= 0) showChapter(idx, false);
                     }}
-                    className="text-left text-indigo-300 hover:underline"
+                    className="text-left text-link hover:underline"
                   >
                     {bm.label ?? placeName(bm.location)} ({placeName(bm.location)})
                   </button>
@@ -497,7 +497,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                     type="button"
                     onClick={() => void handleDeleteBookmark(bm.id)}
                     aria-label={`Delete bookmark ${bm.label ?? placeName(bm.location)}`}
-                    className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-slate-400 hover:text-rose-400"
+                    className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-muted hover:text-bad"
                   >
                     ×
                   </button>
@@ -506,9 +506,9 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
             </ul>
           </div>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Highlights</h2>
-            <p className="mt-2 text-xs text-slate-300">Select a passage in the text and choose a colour.</p>
+          <div className="rounded-lg border border-line bg-panel p-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Highlights</h2>
+            <p className="mt-2 text-xs text-soft">Select a passage in the text and choose a colour.</p>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.highlights.map((hl) => (
                 <li
@@ -527,7 +527,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                         )
                       }
                       aria-label={`Delete highlight: ${hl.selected_text.slice(0, 60)}`}
-                      className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-slate-400 hover:text-rose-300"
+                      className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-muted hover:text-bad"
                     >
                       ×
                     </button>
@@ -538,10 +538,10 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
             </ul>
           </div>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
+          <div className="rounded-lg border border-line bg-panel p-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Private Notes</h2>
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">Private</span>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Private Notes</h2>
+              <span className="rounded bg-sunken px-1.5 py-0.5 text-[10px] text-soft">Private</span>
             </div>
             <form onSubmit={handleAddNote} className="mt-2 space-y-2">
               <textarea
@@ -550,15 +550,15 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 placeholder={`Write a private note for ${placeName(currentLocation)}...`}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+                className="w-full rounded border border-edge bg-panel px-2 py-1 text-xs"
               />
-              <button type="submit" className="w-full rounded bg-indigo-600 py-1.5 text-xs text-white">
+              <button type="submit" className="w-full rounded bg-action py-1.5 text-xs text-white">
                 Save Private Note
               </button>
             </form>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.notes.map((n) => (
-                <li key={n.id} className="rounded border border-slate-800 bg-slate-950 p-2">
+                <li key={n.id} className="rounded border border-line bg-page p-2">
                   {drafts[n.id] !== undefined ? (
                     <NoteEditor
                       note={n}
@@ -570,24 +570,24 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                   ) : (
                     <>
                       <div className="flex items-start justify-between gap-2">
-                        <p className="min-w-0 whitespace-pre-line break-words text-slate-200">{n.content}</p>
+                        <p className="min-w-0 whitespace-pre-line break-words text-ink">{n.content}</p>
                         <button
                           type="button"
                           onClick={() => void handleDeleteNote(n.id)}
                           aria-label={`Delete note: ${n.content.slice(0, 60)}`}
-                          className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-slate-400 hover:text-rose-400"
+                          className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-muted hover:text-bad"
                         >
                           ×
                         </button>
                       </div>
-                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
                         {placeName(n.location)}
                         <button
                           id={editButtonId(n.id)}
                           type="button"
                           onClick={() => startDraft(n)}
                           aria-label={`Edit note: ${n.content.slice(0, 60)}`}
-                          className="-mx-2 px-2 py-1 text-xs text-indigo-300 hover:underline"
+                          className="-mx-2 px-2 py-1 text-xs text-link hover:underline"
                         >
                           Edit
                         </button>
@@ -598,7 +598,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
               ))}
             </ul>
           </div>
-          <Link href={paths.annotations()} className="inline-block py-2 text-sm text-indigo-300 hover:underline">
+          <Link href={paths.annotations()} className="inline-block py-2 text-sm text-link hover:underline">
             Annotations from all my books
           </Link>
         </aside>

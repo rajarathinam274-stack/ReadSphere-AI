@@ -27,7 +27,7 @@ export function Dialog({ title, onCancel, children }: DialogProps) {
         e.preventDefault();
         onCancel();
       }}
-      className="w-[calc(100%-2rem)] max-w-md rounded-lg border border-slate-600 bg-slate-900 p-6 text-slate-100 shadow-lg shadow-black/50 backdrop:bg-black/70"
+      className="w-[calc(100%-2rem)] max-w-md rounded-lg border border-edge bg-panel p-6 text-ink shadow-lg shadow-ink/25 backdrop:bg-ink/60"
     >
       <h2 id={titleId} className="text-lg font-bold">
         {title}

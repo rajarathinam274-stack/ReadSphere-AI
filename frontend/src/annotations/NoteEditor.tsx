@@ -77,17 +77,17 @@ export function NoteEditor({ note, draft, onChange, onSave, onClose }: NoteEdito
         readOnly={busy}
         value={draft}
         onChange={(e) => onChange(e.target.value)}
-        className="block w-full rounded border border-slate-600 bg-slate-950 px-3 py-2 text-sm leading-relaxed text-slate-100"
+        className="block w-full rounded border border-edge bg-panel px-3 py-2 text-sm leading-relaxed text-ink"
       />
-      <div role="alert">{problem && <p className="mt-2 text-sm text-rose-300">{problem}</p>}</div>
+      <div role="alert">{problem && <p className="mt-2 text-sm text-bad">{problem}</p>}</div>
       <div className="mt-2 flex flex-wrap gap-2 text-sm">
-        <button type="submit" aria-disabled={busy} className="min-h-11 rounded bg-indigo-600 px-4 text-white hover:bg-indigo-500">
+        <button type="submit" aria-disabled={busy} className="min-h-11 rounded bg-action px-4 text-white hover:bg-action-strong">
           {busy ? "Saving…" : "Save note"}
         </button>
         <button
           type="button"
           onClick={() => !busy && onClose()}
-          className="min-h-11 rounded bg-slate-800 px-4 text-slate-100 hover:bg-slate-700"
+          className="min-h-11 rounded bg-sunken px-4 text-ink hover:bg-press"
         >
           Cancel
         </button>

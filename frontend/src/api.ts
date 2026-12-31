@@ -13,6 +13,7 @@ import type {
   InBookSearchResponse,
   IngestionJob,
   NlpEvaluationRun,
+  OpenLibraryPage,
   ReaderPayload,
   ReadingNote,
   ReadingProgress,
@@ -84,6 +85,9 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   return (await res.json()) as T;
 }
 
+/** Address of a cover, passed on by our own server. */
+export const openLibraryCover = (coverId: number) => `${API_BASE}/open-library/covers/${coverId}`;
+
 const MOST = 100; // books the server gives at once
 
 /** The whole catalogue, for the rack and for librarians choosing a book. */
@@ -147,6 +151,12 @@ export const api = {
       authors: { name: string }[];
     }
   ) => request<Book>("/books", { method: "POST", body: JSON.stringify(payload) }, token),
+
+  searchOpenLibrary: (token: string, words: string, page: number) =>
+    request<OpenLibraryPage>(`/open-library/search?${new URLSearchParams({ q: words, page: String(page) })}`, {}, token),
+
+  addFromOpenLibrary: (token: string, id: string) =>
+    request<Book>("/open-library/books", { method: "POST", body: JSON.stringify({ id }) }, token),
 
   listContentRights: (token: string) => request<ContentRights[]>("/content-rights", {}, token),
 

@@ -17,10 +17,10 @@ import {
 export type HighlightColour = Highlight["color"];
 
 const COLOURS: { name: HighlightColour; mark: string; swatch: string }[] = [
-  { name: "amber", mark: "bg-amber-500/40", swatch: "bg-amber-400" },
-  { name: "emerald", mark: "bg-emerald-500/40", swatch: "bg-emerald-400" },
-  { name: "sky", mark: "bg-sky-500/40", swatch: "bg-sky-400" },
-  { name: "rose", mark: "bg-rose-500/40", swatch: "bg-rose-400" }
+  { name: "amber", mark: "bg-marker-amber", swatch: "bg-marker-amber" },
+  { name: "emerald", mark: "bg-marker-emerald", swatch: "bg-marker-emerald" },
+  { name: "sky", mark: "bg-marker-sky", swatch: "bg-marker-sky" },
+  { name: "rose", mark: "bg-marker-rose", swatch: "bg-marker-rose" }
 ];
 const LONGEST = 4000; // characters the server keeps for one highlight
 
@@ -323,12 +323,12 @@ export function ReadingText({ chapter, highlights, colour, style, onHighlight, o
         data-landing
         onClick={onTextClick}
         style={style}
-        className="text-slate-200 selection:bg-indigo-500 selection:text-white"
+        className="font-book text-ink selection:bg-bright selection:text-ink"
       >
         {paragraphs.length ? (
           <Paragraphs text={text} paragraphs={paragraphs} marks={marks} />
         ) : (
-          <p className="text-slate-400">This chapter has no text.</p>
+          <p className="text-muted">This chapter has no text.</p>
         )}
       </div>
       {picked && (
@@ -337,7 +337,7 @@ export function ReadingText({ chapter, highlights, colour, style, onHighlight, o
           role="group"
           aria-label={onMark ? "Change this highlight" : "Highlight this passage"}
           onMouseDown={(e) => e.preventDefault()}
-          className="absolute z-10 w-max max-w-full select-none rounded border border-slate-600 bg-slate-800 shadow-lg shadow-black/50"
+          className="absolute z-10 w-max max-w-full select-none rounded border border-edge bg-panel shadow-lg shadow-ink/25"
         >
           <div className="flex items-center">
             {COLOURS.map(({ name, swatch }) => (
@@ -348,22 +348,22 @@ export function ReadingText({ chapter, highlights, colour, style, onHighlight, o
                 aria-label={`Highlight in ${name}`}
                 aria-pressed={onMark ? onMark.color === name : undefined}
                 onClick={() => void save(name)}
-                className="grid h-11 w-11 place-items-center rounded hover:bg-slate-700"
+                className="grid h-11 w-11 place-items-center rounded hover:bg-press"
               >
-                <span className={`h-5 w-5 rounded-full ${swatch} ${onMark?.color === name ? "ring-2 ring-white ring-offset-2 ring-offset-slate-800" : ""}`} />
+                <span className={`h-5 w-5 rounded-full ${swatch} ${onMark?.color === name ? "ring-2 ring-ink ring-offset-2 ring-offset-panel" : ""}`} />
               </button>
             ))}
             {onMark && (
               <button
                 type="button"
                 onClick={() => void act(() => onRemove(onMark), "Highlight removed.", "The highlight was not removed. Check your connection and try again.")}
-                className="h-11 rounded px-3 text-sm text-slate-100 hover:bg-slate-700"
+                className="h-11 rounded px-3 text-sm text-ink hover:bg-press"
               >
                 Remove
               </button>
             )}
           </div>
-          <div role="alert">{problem && <p className="w-60 px-3 pb-2 text-xs text-rose-200">{problem}</p>}</div>
+          <div role="alert">{problem && <p className="w-60 px-3 pb-2 text-xs text-bad">{problem}</p>}</div>
         </div>
       )}
       <p role="status" className="sr-only">

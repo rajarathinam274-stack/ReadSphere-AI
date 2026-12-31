@@ -3,9 +3,65 @@
 @tailwind utilities;
 
 @layer base {
+  /* A bright reading room: white paper, a tangerine header, teal for anything that acts. */
+  :root {
+    color-scheme: light;
+    --page: 240 248 247;
+    --panel: 255 255 255;
+    --sunken: 222 240 238;
+    --press: 198 226 223;
+    --line: 199 219 217;
+    --edge: 107 131 138; /* outlines of controls */
+    --ink: 19 35 58;
+    --soft: 52 70 92;
+    --muted: 75 92 112;
+    --bright: 255 143 63;
+    --bright-strong: 255 178 107;
+    --action: 0 101 107;
+    --action-strong: 0 77 84;
+    --good: 10 100 54;
+    --good-wash: 220 247 227;
+    --good-line: 104 186 132;
+    --warn: 117 66 0;
+    --warn-wash: 255 241 205;
+    --warn-line: 223 166 58;
+    --bad: 174 18 58;
+    --bad-strong: 138 11 44;
+    --bad-wash: 255 233 238;
+    --bad-line: 230 138 162;
+    --marker-amber: 255 224 102;
+    --marker-emerald: 164 236 178;
+    --marker-sky: 163 218 255;
+    --marker-rose: 255 188 209;
+  }
+
+  h1,
+  h2 {
+    @apply font-book;
+    text-wrap: balance;
+  }
+  ::selection {
+    @apply bg-bright text-ink;
+  }
+  input,
+  textarea,
+  select {
+    accent-color: rgb(var(--action));
+    caret-color: rgb(var(--action));
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: rgb(var(--muted));
+    opacity: 1;
+  }
+  ::file-selector-button {
+    @apply mr-3 cursor-pointer rounded border-0 bg-sunken px-3 py-2 text-ink hover:bg-press;
+  }
+
   /* One focus ring for the whole app. The book rack sets its own to suit wood and paper. */
   :focus-visible {
-    outline: 2px solid #c7d2fe;
+    outline: 3px solid rgb(var(--ink));
     outline-offset: 2px;
   }
   /* These take focus only so that reading starts there after a move. */
