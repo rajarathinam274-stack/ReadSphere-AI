@@ -47,7 +47,7 @@ To use another region, put `REGION=europe-west1` (for example) before **every** 
 - **Cloud Storage** holds the uploaded book files, in a bucket that cannot be made public by accident.
 - **Secret Manager** holds the signing key and the database password. The script makes both; they are never shown or saved in the code.
 
-Redis and Neo4j are left out because the application does not use them yet.
+Redis and Neo4j are left out because the application runs without them.
 
 ## Limits
 
