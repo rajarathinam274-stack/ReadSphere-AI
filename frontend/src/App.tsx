@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
+import { MyLibrary } from "./library/MyLibrary";
 import { NlpInsightsPanel } from "./NlpInsightsPanel";
 import { ReaderView } from "./ReaderView";
 import type { Book, ReadingProgress, User } from "./types";
@@ -12,6 +13,8 @@ export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [tab, setTab] = useState<ViewTab>("discover");
   const [activeEditionId, setActiveEditionId] = useState<string | null>(null);
+  const [startChapter, setStartChapter] = useState<number | undefined>();
+  const [readerCameFrom, setReaderCameFrom] = useState<"discover" | "library">("discover");
 
   const [books, setBooks] = useState<Book[]>([]);
   const [booksLoading, setBooksLoading] = useState(false);
@@ -192,14 +195,22 @@ export function App() {
     URL.revokeObjectURL(url);
   }
 
-  function openEditionInReader(editionId: string) {
+  function openEditionInReader(editionId: string, chapter?: number) {
     if (!token) {
       setTab("auth");
       setErrorMessage("Please sign in to open books in the Reader.");
       return;
     }
     setActiveEditionId(editionId);
+    setStartChapter(chapter);
+    setReaderCameFrom(tab === "library" ? "library" : "discover");
     setTab("reader");
+  }
+
+  function showBookDetails(book: Book) {
+    setSelectedBook(book);
+    setTab("discover");
+    requestAnimationFrame(() => document.getElementById("book-details")?.scrollIntoView({ block: "center" }));
   }
 
   const isLibrarianOrAdmin = user?.role === "librarian" || user?.role === "admin";
@@ -381,7 +392,7 @@ export function App() {
             </div>
 
             {selectedBook && (
-              <div className="mt-6 rounded-lg border border-indigo-800 bg-slate-900 p-5">
+              <div id="book-details" className="mt-6 rounded-lg border border-indigo-800 bg-slate-900 p-5">
                 <div className="flex items-start justify-between">
                   <div>
                     <h3 className="text-xl font-bold">{selectedBook.title}</h3>
@@ -441,50 +452,26 @@ export function App() {
           </section>
         )}
 
-        {tab === "library" && user && (
-          <section className="space-y-4">
-            <h1 className="text-2xl font-bold">My Library & Reading Progress</h1>
-            <p className="text-sm text-slate-400">
-              Your reading history and annotations are private by default.
-            </p>
-            {progressList.length === 0 ? (
-              <div className="rounded border border-slate-800 bg-slate-900 p-6 text-sm text-slate-400">
-                You have not started reading any editions yet. Open a book from Discover to begin.
-              </div>
-            ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {progressList.map((item) => (
-                  <div
-                    key={item.edition_id}
-                    className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 p-4"
-                  >
-                    <div>
-                      <div className="text-sm font-semibold">Edition {item.edition_id.slice(0, 8)}...</div>
-                      <div className="text-xs text-slate-400">
-                        Location: {item.location} • {item.progress}% complete
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => openEditionInReader(item.edition_id)}
-                      className="rounded bg-indigo-600 px-3 py-1.5 text-xs text-white"
-                    >
-                      Resume
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+        {tab === "library" && user && token && (
+          <MyLibrary
+            token={token}
+            readerName={user.display_name}
+            progress={progressList}
+            onRead={openEditionInReader}
+            onDetails={showBookDetails}
+            onBrowse={() => setTab("discover")}
+          />
         )}
 
         {tab === "reader" && token && activeEditionId && (
           <ReaderView
             token={token}
             editionId={activeEditionId}
+            startChapter={startChapter}
+            backLabel={readerCameFrom === "library" ? "Back to My Library" : "Back to Catalogue"}
             onBack={() => {
               void loadUser(token);
-              setTab("discover");
+              setTab(readerCameFrom);
             }}
           />
         )}

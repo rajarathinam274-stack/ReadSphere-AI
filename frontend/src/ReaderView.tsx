@@ -5,6 +5,9 @@ import type { Chapter, InBookSearchHit, ReaderPayload } from "./types";
 interface ReaderViewProps {
   token: string;
   editionId: string;
+  /** Open at this chapter instead of the saved place, and save it as the new place. */
+  startChapter?: number;
+  backLabel?: string;
   onBack: () => void;
 }
 
@@ -15,7 +18,7 @@ const HIGHLIGHT_STYLES: Record<string, string> = {
   rose: "border-rose-600/60 bg-rose-950/40 text-rose-100"
 };
 
-export function ReaderView({ token, editionId, onBack }: ReaderViewProps) {
+export function ReaderView({ token, editionId, startChapter, backLabel = "Back to Catalogue", onBack }: ReaderViewProps) {
   const [data, setData] = useState<ReaderPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
@@ -37,8 +40,22 @@ export function ReaderView({ token, editionId, onBack }: ReaderViewProps) {
     setUnavailableReason(null);
     try {
       const res = await api.openReader(token, editionId);
+      const startIdx = startChapter ? res.chapters.findIndex((c) => c.chapter_number === startChapter) : -1;
+      // One-chapter books count as finished as soon as they are saved, so opening one saves nothing.
+      if (startIdx >= 0 && res.chapters.length > 1) {
+        try {
+          res.reading_progress = await api.saveReadingProgress(token, editionId, {
+            location: `chapter:${startChapter}`,
+            progress: Math.round(((startIdx + 1) / res.chapters.length) * 1000) / 10
+          });
+        } catch (err) {
+          setActionError(err instanceof ApiError ? err.message : "Failed to save progress.");
+        }
+      }
       setData(res);
-      if (res.reading_progress?.location.startsWith("chapter:")) {
+      if (startIdx >= 0) {
+        setActiveChapterIdx(startIdx);
+      } else if (res.reading_progress?.location.startsWith("chapter:")) {
         const chNum = Number(res.reading_progress.location.split(":")[1]);
         const foundIdx = res.chapters.findIndex((c) => c.chapter_number === chNum);
         if (foundIdx >= 0) setActiveChapterIdx(foundIdx);
@@ -50,7 +67,7 @@ export function ReaderView({ token, editionId, onBack }: ReaderViewProps) {
     } finally {
       setLoading(false);
     }
-  }, [editionId, token]);
+  }, [editionId, startChapter, token]);
 
   useEffect(() => {
     void loadReader();
@@ -186,7 +203,7 @@ export function ReaderView({ token, editionId, onBack }: ReaderViewProps) {
           onClick={onBack}
           className="mt-4 rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
         >
-          Back to Catalogue
+          {backLabel}
         </button>
       </div>
     );
@@ -201,7 +218,7 @@ export function ReaderView({ token, editionId, onBack }: ReaderViewProps) {
             onClick={onBack}
             className="mb-1 text-xs text-indigo-400 hover:underline"
           >
-            ← Back to Catalogue
+            ← {backLabel}
           </button>
           <h1 className="text-xl font-bold">{data.book_title}</h1>
           <p className="text-xs text-slate-400">

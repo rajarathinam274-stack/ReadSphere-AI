@@ -79,11 +79,16 @@ export const api = {
 
   deleteMe: (token: string) => request<void>("/users/me", { method: "DELETE" }, token),
 
-  listBooks: (params: { q?: string; language?: string; include_unpublished?: boolean }, token?: string | null) => {
+  listBooks: (
+    params: { q?: string; language?: string; include_unpublished?: boolean; limit?: number; offset?: number },
+    token?: string | null
+  ) => {
     const query = new URLSearchParams();
     if (params.q) query.set("q", params.q);
     if (params.language) query.set("language", params.language);
     if (params.include_unpublished) query.set("include_unpublished", "true");
+    if (params.limit) query.set("limit", String(params.limit));
+    if (params.offset) query.set("offset", String(params.offset));
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return request<BookListResponse>(`/books${suffix}`, {}, token);
   },
