@@ -1,5 +1,7 @@
 # Deployment and EPUB imports
 
+For a small private test on Google Cloud, follow [its own guide](GOOGLE_CLOUD.md) instead of the steps below.
+
 The Docker Compose stack builds a static frontend served by nginx. Requests to `/api/` are proxied to FastAPI, so browsers do not need a localhost API URL. PostgreSQL stores catalogue data and imported chapter text in the `postgres_data` volume. Back up that volume and test restores before using real data.
 
 1. Copy `.env.example` to `.env`. Set a unique, strong `SECRET_KEY` and replace the database and Neo4j passwords. Ensure `DATABASE_URL` matches the PostgreSQL credentials. Never commit `.env`.
