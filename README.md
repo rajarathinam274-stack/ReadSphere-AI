@@ -1,79 +1,203 @@
 # ReadSphere AI
 
-> **Intelligent Digital Library & Research Platform** featuring rights-aware book management, cited RAG, a Book Knowledge Graph, and an evidence-based Personal Knowledge Twin.
+> **Intelligent Digital Library & Research Platform** — rights-aware book management, a real reader with
+> annotations, an ingestion pipeline, NLP baselines, and (next) cited retrieval over a library you are
+> actually allowed to serve.
 
-**Current Status:** Milestone 5 (Semantic Search v1) — *M1–M4 complete; Docker stack running*
-
----
-
-## Implemented Features
-
-### Milestone 1 — Foundation & Rights-Aware Catalogue ✅
-- **Documentation & Governance Baseline:** [Project Audit](docs/PROJECT_AUDIT.md) · [Implementation Plan](docs/IMPLEMENTATION_PLAN.md) · [SRS](docs/requirements/SRS.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Knowledge Graph](docs/architecture/KNOWLEDGE_GRAPH.md) · [Knowledge Twin](docs/architecture/KNOWLEDGE_TWIN.md) · [Dataset Card](docs/datasets/DATASET_CARD.md) · [Content Rights](docs/licensing/CONTENT_RIGHTS.md)
-- **Backend:** FastAPI `/api/v1` with `X-Trace-Id` middleware · SQLAlchemy 2.x + Alembic (`0001_initial_foundation`) · PBKDF2-HMAC-SHA256 + HS256 JWT + logout revocation + 4-role RBAC · Auth, User profile/export/delete, Catalogue/Edition/Rights CRUD, Admin role/audit APIs
-- **Frontend:** React + TypeScript + Vite + Tailwind CSS shell (auth, catalogue search, rights badges, librarian tools, profile/export)
-- **Infrastructure:** `.env.example`, Docker Compose (pgvector, Redis, Neo4j, backend, frontend), CI workflow
-
-### Milestone 2 — Digital Library & Reader v1 ✅
-- **Backend:** Alembic migration `0002_reader_and_annotations` adding `chapters`, `reading_progress`, `bookmarks`, `highlights`, `reading_notes` tables + `access_expires_at` on editions · Reader/chapter CRUD · In-book lexical search · Reading progress upsert · Bookmark/highlight/note CRUD with ownership enforcement · Time-based access expiry in rights policy · User data export extended with reading data
-- **Frontend:** `ReaderView.tsx` with chapter navigation, in-book search, progress saving, bookmarks, color-coded highlights, private notes, attribution · "My Library" tab with reading progress · Librarian chapter creation flow
-- **Tests:** 13 passing (Ruff + pytest) covering reader, annotations, search, expiry, privacy
-
-### Milestone 3 — Rights-Aware Ingestion Pipeline ✅
-- **Backend:** Alembic migration `0003_ingestion_pipeline` adding `edition_files`, `content_chunks`, and `ingestion_jobs` · Private filesystem object storage (`PrivateObjectStorage`) with path-traversal guard · Magic-byte/MIME/SHA-256 validation · `pypdf` & `ebooklib`/`beautifulsoup4` chapter extraction · Selective OCR flagging (`needs_ocr`) · Overlapping chapter-aware chunking · Deduplication & idempotent job retry · File approval (`approved`/`pending_review`/`restricted`) and full removal endpoints
-- **Frontend:** `LibrarianIngestionPanel.tsx` for uploading `.pdf`/`.epub` files, creating verified editions, reviewing ingestion jobs/chunks, retrying idempotently, and managing file approvals/removal
-- **Tests:** 15 passing (Ruff + pytest) covering validation, traversal guard, rights gating, PDF/EPUB parsing, deduplication, idempotent retries, and removal
-
-### Milestone 4 — NLP Baselines & Evaluation ✅
-- **Backend:** Alembic migration `0004_nlp_baselines` adding `categories`, `book_categories`, `concepts`, `edition_concepts`, and `nlp_evaluation_runs` · 8-domain subject taxonomy · `scikit-learn` TF-IDF + LogisticRegression and TF-IDF + LinearSVC baselines · Curated 40-concept vocabulary + alias normalization + linguistic noun-phrase/spaCy candidate extractor with span provenance & human-review preservation · Rights-gated `/editions/{id}/analyze`, `/editions/{id}/analysis`, `/edition-concepts/{id}`, and `/nlp/evaluate` APIs
-- **Evaluation:** Reproducible work-split benchmark script (`backend/scripts/evaluate_nlp_baselines.py`) generating measured metrics in [M4 NLP Baseline Report](docs/evaluations/M4_NLP_BASELINE_REPORT.md)
-- **Frontend:** `NlpInsightsPanel.tsx` in book details for viewing predicted categories, concept provenance, running analyses/benchmarks, and reviewing AI-suggested concepts
-
-*Upcoming: M5 Semantic Search, M6 Cited RAG, M7 Recommendations, M8 Knowledge Graph, M9 Knowledge Twin, M10 Research Assistant, M11–12 MLOps & Hardening.*
+**Status as of 2026-12-31** · Milestones **M1–M4 complete**, **M5 (semantic search) not started** ·
+31/31 backend tests passing · frontend builds clean · Docker Compose defined, not verified in CI
 
 ---
 
-## Local Setup
+## Verified status
 
-### Option A: Docker Compose (Recommended Full Stack)
+Numbers below were measured in this repository, not planned. Every one is reproducible — see the
+[verification log](docs/product/2026-12-31-status-gamestorm-frontend-review.md#appendix--verification-log-2026-12-31).
 
-1. Copy `.env.example` to `.env` and replace placeholder secrets (`SECRET_KEY`, `NEO4J_PASSWORD`, etc.):
-   ```bash
-   cp .env.example .env
-   ```
-2. Start the stack:
-   ```bash
-   docker compose up --build
-   ```
-3. Access:
-   - Frontend: `http://localhost:5173`
-   - Backend API Docs: `http://localhost:8000/api/v1/docs`
-   - Health Check: `http://localhost:8000/api/v1/health`
+| Area | State |
+|---|---|
+| Backend tests | **31 passing** (`pytest -q`, ~10 s) |
+| API surface | **50 endpoints** across 9 routers, **22 tables**, **4 Alembic migrations** |
+| Frontend build | clean — 42 modules, **227 kB JS / 71 kB gzip**, 34 kB CSS / 8 kB gzip |
+| Security & privacy | PBKDF2-HMAC-SHA256, HS256 JWT + revocation, 4-role RBAC, audit log, `X-Trace-Id`, data export + erasure |
+| Rights enforcement | server-side on every full-text path; a verified `content_rights` row is a prerequisite for storage, display and processing |
+| AI features (M5+) | **no code yet** — no `pgvector`, embeddings, reranker, Neo4j or RAG in `backend/app` |
+| Known gaps | **43 open items** (4 already fixed: session expiry, account deletion, catalogue pagination, seed data) — prioritised in the [basics checklist](docs/product/2026-12-31-missing-basics-checklist.md) |
 
-### Option B: Local Python + Node Development
+---
 
-1. Backend:
-   ```bash
-   cd backend
-   python -m venv .venv
-   # Activate venv, then:
-   pip install -r requirements.txt
-   alembic upgrade head
-   uvicorn app.main:app --reload --port 8000
-   ```
-2. Run backend tests:
-   ```bash
-   cd backend
-   pytest -v
-   ```
-   (Or without `pytest` installed, run zero-dependency core tests via `python -m unittest discover -s tests -v`.)
-3. Frontend:
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
+## Quick start
 
-## Deployment and EPUB
+### Option A — Docker Compose (full stack)
 
-See [Deployment and EPUB imports](docs/DEPLOYMENT.md) for setup, librarian access, and import limitations.
+```bash
+cp .env.example .env          # then replace SECRET_KEY, NEO4J_PASSWORD, …
+docker compose up --build
+```
+
+| Service | URL |
+|---|---|
+| Frontend (nginx) | http://localhost:5173 |
+| API docs (Swagger) | http://localhost:8000/api/v1/docs |
+| Health | http://localhost:8000/api/v1/health |
+| Neo4j browser | http://localhost:7474 |
+
+Services: `postgres` (pgvector), `redis`, `neo4j`, `backend`, `frontend` — each with a healthcheck.
+
+### Option B — local Python + Node
+
+```bash
+# backend
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python scripts/seed_demo.py            # optional: 6 sample books + 2 accounts
+uvicorn app.main:app --reload --port 8000
+
+# frontend (second terminal)
+cd frontend
+npm install
+npm run dev                            # http://localhost:5173, proxies /api to :8000
+```
+
+### Demo accounts (after seeding)
+
+| Account | Password | Role |
+|---|---|---|
+| `librarian@readsphere.app` | `ReadSphere123` | librarian — books, rights records, chapters, ingestion |
+| `reader@readsphere.app` | `ReadSphere123` | reader — reading, highlights, bookmarks, notes |
+
+`scripts/seed_demo.py` seeds **through the API**, so every demo book carries a verified rights record;
+it is idempotent (`--force` to re-seed, `--base-url` to target a running server).
+
+---
+
+## What works today
+
+### M1 — Foundation & rights-aware catalogue ✅
+- FastAPI `/api/v1` with `X-Trace-Id` middleware, SQLAlchemy 2.x + Alembic
+- Auth (`register` / `login` / `logout`), 4-role RBAC (`reader` · `researcher` · `librarian` · `admin`)
+- Book / Edition / ContentRights CRUD with authorization on every route
+- Profile, personal-data export (**JSON**) and account erasure (`DELETE /users/me`)
+- Admin role management and audit-log endpoints
+
+### M2 — Digital library & reader ✅
+- `ReaderView` with chapter navigation, in-book search, saved progress
+- Bookmarks, colour-coded highlights, private notes — with ownership enforcement
+- Time-based access expiry in the rights policy
+- "My Library" — a **bookshelf** with face-out covers, keyboard roving, and an animated page-turn reader (`frontend/src/library/`)
+
+### M3 — Rights-aware ingestion ✅
+- Private filesystem object storage with a path-traversal guard
+- Magic-byte / MIME / SHA-256 validation, `pypdf` + `ebooklib` chapter extraction, selective OCR flagging
+- Overlapping chapter-aware chunking, deduplication, idempotent job retry
+- File approval states (`approved` / `pending_review` / `restricted`) and removal
+
+### M4 — NLP baselines & evaluation ✅
+- 8-domain subject taxonomy; TF-IDF + LogisticRegression and TF-IDF + LinearSVC baselines
+- Curated 40-concept vocabulary, alias normalisation, noun-phrase candidate extraction with span provenance
+- Rights-gated `/editions/{id}/analyze`, reviewable AI-suggested concepts, reproducible benchmark script
+- Measured metrics in the [M4 NLP Baseline Report](docs/evaluations/M4_NLP_BASELINE_REPORT.md)
+
+### Fixed recently
+- Session expiry is now surfaced in one place instead of failing silently mid-annotation
+- "Delete my account" is reachable from Profile, with a typed confirmation
+- Discover pages through the whole catalogue instead of stopping at the first 20 books
+- `scripts/seed_demo.py` means a fresh clone is no longer an empty library
+
+---
+
+## Not built yet
+
+| Milestone | Scope | Status |
+|---|---|---|
+| **M5 Semantic search** | pgvector + PostgreSQL FTS hybrid retrieval, access filtering, Recall@k / MRR / NDCG | **next; no code yet** |
+| M6 Cited RAG | reranking, citation validation, abstention, summaries | not started |
+| M7 Recommendations | cold-start onboarding, content-based + collaborative, rationales | not started |
+| M8 Knowledge graph | Neo4j sync, provenance-tracked relations, graph explorer | not started |
+| M9 Knowledge Twin | evidence-backed concept states, review scheduling, user controls | not started |
+| M10 Research assistant | bounded LangGraph workflow, allow-listed tools, tool audit log | not started |
+| M11–M12 | MLflow/DVC, Prometheus metrics, hardening, a11y, v1.0 | not started |
+
+Full detail and exit criteria: [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+
+---
+
+## Design
+
+The UI is mid-decision: `My Library` is a warm paper-and-walnut **bookcase**, while Discover/Auth/Profile are
+dark slate. [Three directions](docs/product/mockups/library-directions.html) — search-first, shelf-first,
+study-first — are mocked side by side using the repo's own typefaces, with today's screen for comparison:
+
+```bash
+python3 -m http.server 4173     # repo root, then open /docs/product/mockups/library-directions.html
+```
+
+> The images in `docs/screenshots/` predate the My Library redesign and are being re-captured.
+
+---
+
+## Documentation
+
+| Document | What it covers |
+|---|---|
+| [SRS](docs/requirements/SRS.md) | 78 functional requirements, FR-001…FR-078 |
+| [Architecture](docs/architecture/ARCHITECTURE.md) | services, data flow, boundaries |
+| [Knowledge Graph](docs/architecture/KNOWLEDGE_GRAPH.md) · [Knowledge Twin](docs/architecture/KNOWLEDGE_TWIN.md) | M8 / M9 designs |
+| [Content Rights](docs/licensing/CONTENT_RIGHTS.md) | licence model, jurisdictions, evidence rules |
+| [Dataset Card](docs/datasets/DATASET_CARD.md) · [M4 report](docs/evaluations/M4_NLP_BASELINE_REPORT.md) | data provenance and measured baselines |
+| [Deployment](docs/DEPLOYMENT.md) | setup, librarian access, EPUB import limits |
+| [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Project audit](docs/PROJECT_AUDIT.md) | roadmap and original gap analysis |
+| [Repo status & frontend review](docs/product/2026-12-31-status-gamestorm-frontend-review.md) | verified status, Gamestorming session, ~30 idea cards, frontend priorities |
+| [Missing basics checklist](docs/product/2026-12-31-missing-basics-checklist.md) | 22 table-stakes gaps (password reset, covers, citations, backups, DPDP items) |
+
+---
+
+## Tech stack
+
+**Backend** — Python 3.11+ · FastAPI · SQLAlchemy 2.x · Alembic · Pydantic v2 · scikit-learn · pypdf / ebooklib · PostgreSQL + pgvector · Redis · Neo4j
+**Frontend** — React 18 · TypeScript 5 · Vite 5 · Tailwind CSS 3 · hand-written CSS modules and self-hosted OFL fonts (`Literata`, `Sorts Mill Goudy`, `League Gothic`) for the library metaphor
+**Tooling** — pytest · Ruff (line length 100, `E,F,I,UP,B`) · GitHub Actions (Python 3.12, Node 20)
+
+---
+
+## Project layout
+
+```
+backend/
+  app/
+    api/v1/          auth, users, books, content_rights, reader, ingestion, nlp, admin, health
+    core/            config, rate limiting
+    models/          SQLAlchemy entities (22 tables)
+    schemas/         Pydantic contracts
+    security/        passwords, JWT, RBAC
+    services/        storage, parsers, ingestion, epub, rights policy, NLP, taxonomy
+  alembic/versions/  0001 … 0004
+  scripts/           seed_demo.py, evaluate_nlp_baselines.py, promote_librarian.py
+  tests/             31 tests
+frontend/
+  src/               App.tsx, api.ts, types.ts, ReaderView, panels
+  src/library/       the bookcase: rack, spines, covers, page-turn, library.css
+docs/                requirements, architecture, licensing, evaluations, product
+infrastructure/      Dockerfiles, postgres init
+```
+
+---
+
+## Working on it
+
+```bash
+cd backend && pytest -q          # 31 tests
+cd backend && ruff check .       # configured; 24 known errors today (mostly migrations)
+cd frontend && npm run build     # typecheck + production build
+```
+
+[CONTRIBUTING.md](CONTRIBUTING.md) covers branching and the engineering rules — the important one being that
+**no full-text book file may exist without a verified `content_rights` record**, and that docs must not claim
+more than the code does.
+
+## Licence
+
+[MIT](LICENSE) for the software. Book content is governed separately by its own `content_rights` record, not by
+this licence.

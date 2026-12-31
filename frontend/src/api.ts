@@ -21,6 +21,16 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "/api/v1";
 
+/**
+ * Called when a request carrying a token is rejected as unauthorized, so the shell can end the
+ * session in one place instead of each screen misreporting it as a generic failure.
+ */
+let unauthorizedHandler: (() => void) | null = null;
+
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -41,6 +51,8 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 
   const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
   if (!res.ok) {
+    // Login and register fail 401 too, but with no token attached; only an expired session counts here.
+    if (res.status === 401 && token) unauthorizedHandler?.();
     let detail = `Request failed (${res.status})`;
     try {
       const data = await res.json();

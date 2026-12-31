@@ -1,0 +1,714 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ReadSphere AI — three frontend directions</title>
+<style>
+  /* Fonts come straight out of frontend/src/library/fonts, licences beside them. */
+  @font-face { font-family: "Literata"; font-weight: 400 700; src: url("../../../frontend/src/library/fonts/literata.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Goudy"; src: url("../../../frontend/src/library/fonts/sorts-mill-goudy.woff2") format("woff2"); font-display: swap; }
+  @font-face { font-family: "Gothic"; src: url("../../../frontend/src/library/fonts/league-gothic.woff2") format("woff2"); font-display: swap; }
+
+  :root {
+    --paper: #f4ecdb;
+    --paper-2: #ece0c9;
+    --paper-3: #e3d4b7;
+    --ink: #241b12;
+    --ink-soft: #6b5945;
+    --walnut: #4a3427;
+    --walnut-2: #6b4a34;
+    --walnut-dark: #2f211a;
+    --brass: #a97b36;
+    --sage: #3c5a49;
+    --oxblood: #7c2f28;
+    --hairline: rgba(36, 27, 18, 0.16);
+    --shadow: 0 1px 1px rgba(36, 27, 18, .06), 0 8px 24px -12px rgba(36, 27, 18, .35);
+    --r: 3px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: #ded4c0;
+    background-image: radial-gradient(circle at 20% -10%, #efe6d3, #d8ccb4 70%);
+    color: var(--ink);
+    font-family: "Goudy", Georgia, serif;
+    font-size: 16px;
+    line-height: 1.55;
+  }
+  h1, h2, h3, h4 { font-family: "Literata", Georgia, serif; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .eyebrow {
+    font-family: "Gothic", "Arial Narrow", sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px 80px; }
+
+  /* ---------- page head ---------- */
+  .pagehead { padding: 44px 0 22px; }
+  .pagehead h1 { font-size: clamp(28px, 4vw, 44px); line-height: 1.1; }
+  .pagehead p { max-width: 62ch; color: var(--ink-soft); margin: 12px 0 0; font-size: 17px; }
+  .rule { height: 1px; background: var(--hairline); margin: 26px 0 0; border: 0; }
+
+  /* ---------- switcher ---------- */
+  .switcher {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; gap: 6px; flex-wrap: wrap;
+    padding: 10px 0; margin: 18px 0 22px;
+    background: linear-gradient(#ded4c0 70%, rgba(222, 212, 192, 0));
+  }
+  .switch {
+    border: 1px solid var(--hairline);
+    background: #f7f1e4;
+    border-radius: 999px;
+    padding: 9px 16px;
+    font-size: 14px;
+    color: var(--ink-soft);
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .switch b { font-family: "Gothic", sans-serif; letter-spacing: .06em; font-size: 15px; color: var(--ink); }
+  .switch:hover { background: #fbf6ea; }
+  .switch[aria-selected="true"] { background: var(--walnut); border-color: var(--walnut); color: #f2e7d2; }
+  .switch[aria-selected="true"] b { color: #fff; }
+  .switch:focus-visible, .fbtn:focus-visible, .rbtn:focus-visible, .chip:focus-visible, .spine:focus-visible, .cov:focus-visible, .nav a:focus-visible {
+    outline: 2px solid var(--brass); outline-offset: 2px;
+  }
+
+  /* ---------- browser frame ---------- */
+  .panel { display: none; }
+  .panel.is-on { display: block; }
+  .chrome {
+    background: #cfc3ab;
+    border: 1px solid rgba(36, 27, 18, .25);
+    border-radius: 12px 12px 6px 6px;
+    padding: 8px 10px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 10px; height: 10px; border-radius: 50%; background: #b3a68c; display: block; }
+  .url {
+    flex: 1; background: #e9dfcc; border-radius: 999px; padding: 4px 12px;
+    font-size: 12px; color: #6c5c46; font-family: ui-monospace, monospace;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .screen {
+    border: 1px solid rgba(36, 27, 18, .25); border-top: 0;
+    border-radius: 0 0 6px 6px; overflow: hidden; box-shadow: var(--shadow);
+  }
+
+  /* ---------- captions ---------- */
+  .caption {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1px; background: var(--hairline);
+    border: 1px solid var(--hairline); border-top: 0;
+    margin-top: 0;
+  }
+  .caption > div { background: #f7f1e4; padding: 14px 16px; font-size: 14.5px; }
+  .caption h4 { font-size: 13px; font-family: "Gothic", sans-serif; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-soft); margin-bottom: 4px; }
+  .caption .verdict { background: #2f211a; color: #f4ecdb; }
+  .caption .verdict h4 { color: #c9b391; }
+
+  /* =========================================================
+     A + C + B share this paper app shell
+     ========================================================= */
+  .app { background: var(--paper); color: var(--ink); }
+  .appbar {
+    display: flex; align-items: center; gap: 18px;
+    padding: 12px 22px; border-bottom: 1px solid var(--hairline);
+    background: linear-gradient(#f8f2e5, #f1e8d6);
+  }
+  .brand { font-family: "Literata", serif; font-weight: 700; font-size: 19px; letter-spacing: -.02em; }
+  .brand span { color: var(--brass); }
+  .nav { display: flex; gap: 4px; margin-left: 6px; flex-wrap: wrap; }
+  .nav a {
+    text-decoration: none; font-size: 14.5px; color: var(--ink-soft);
+    padding: 7px 11px; border-radius: var(--r);
+  }
+  .nav a[aria-current="page"] { color: var(--ink); background: #e8dcc5; box-shadow: inset 0 0 0 1px var(--hairline); }
+  .nav a:hover { color: var(--ink); background: #efe4cf; }
+  .appbar .spacer { flex: 1; }
+  .who { display: flex; align-items: center; gap: 9px; font-size: 14px; color: var(--ink-soft); }
+  .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--walnut); color: #f4ecdb; display: grid; place-items: center; font-family: "Gothic", sans-serif; font-size: 15px; }
+
+  .body { padding: 26px 22px 34px; }
+  .cols { display: grid; grid-template-columns: 1fr 300px; gap: 30px; }
+  @media (max-width: 940px) { .cols { grid-template-columns: 1fr; } }
+
+  /* --- covers (pure CSS, no image assets) --- */
+  .cover {
+    position: relative; border-radius: 2px 5px 5px 2px; overflow: hidden;
+    aspect-ratio: 2 / 3; display: flex; flex-direction: column; justify-content: space-between;
+    padding: 12px 11px 12px 15px; color: #fdf8ec;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .25) inset, 0 10px 20px -12px rgba(36, 27, 18, .8);
+  }
+  .cover::before { /* hinge / spine shadow */
+    content: ""; position: absolute; inset: 0 auto 0 0; width: 7px;
+    background: linear-gradient(90deg, rgba(0,0,0,.45), rgba(0,0,0,.05));
+  }
+  .cover::after { /* sheen */
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(255,255,255,0) 45%);
+    pointer-events: none;
+  }
+  .cover .t { font-family: "Literata", serif; font-weight: 600; font-size: 15px; line-height: 1.18; text-shadow: 0 1px 0 rgba(0,0,0,.35); }
+  .cover .a { font-family: "Gothic", sans-serif; text-transform: uppercase; letter-spacing: .1em; font-size: 11.5px; opacity: .85; }
+  .cover .m { position: absolute; inset: auto 10px 10px auto; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.6); }
+  .tone-1 { background: linear-gradient(150deg, #6d3a2c, #3b1f18); }
+  .tone-2 { background: linear-gradient(150deg, #3f5c4c, #24382e); }
+  .tone-3 { background: linear-gradient(150deg, #8a6231, #4e3618); }
+  .tone-4 { background: linear-gradient(150deg, #4b4a6b, #2a2942); }
+  .tone-5 { background: linear-gradient(150deg, #7c2f28, #43170f); }
+  .tone-6 { background: linear-gradient(150deg, #2f4f63, #172c3a); }
+
+  /* --- chips / badges --- */
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--hairline); background: #f8f2e5;
+    border-radius: 999px; padding: 6px 13px; font-size: 14px; color: var(--ink-soft);
+  }
+  .chip[aria-pressed="true"] { background: var(--walnut); border-color: var(--walnut); color: #f6ecd8; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: "Gothic", sans-serif; letter-spacing: .09em; text-transform: uppercase;
+    font-size: 11.5px; padding: 3px 8px; border-radius: 2px;
+    border: 1px solid rgba(60, 90, 73, .35); color: var(--sage); background: rgba(60, 90, 73, .08);
+  }
+  .tag.warn { color: #8a5a15; border-color: rgba(138, 90, 21, .35); background: rgba(169, 123, 54, .12); }
+  .tag.stop { color: var(--oxblood); border-color: rgba(124, 47, 40, .3); background: rgba(124, 47, 40, .07); }
+  .tag .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+  /* --- buttons --- */
+  .rbtn {
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 40px; padding: 0 16px; border-radius: var(--r);
+    border: 1px solid var(--walnut); background: var(--walnut); color: #f8f1e2;
+    font-size: 14.5px; box-shadow: 0 1px 0 rgba(255,255,255,.18) inset;
+  }
+  .rbtn:hover { background: var(--walnut-2); border-color: var(--walnut-2); }
+  .fbtn {
+    min-height: 40px; padding: 0 14px; border-radius: var(--r);
+    border: 1px solid var(--hairline); background: #f8f2e5; color: var(--ink); font-size: 14.5px;
+  }
+  .fbtn:hover { background: #fffaf0; }
+
+  /* --- search box --- */
+  .omni {
+    display: flex; align-items: center; gap: 12px;
+    border: 1px solid var(--walnut); background: #fffdf7;
+    border-radius: 4px; padding: 12px 14px; box-shadow: 0 2px 0 rgba(74, 52, 39, .12);
+  }
+  .omni input { flex: 1; border: 0; background: none; outline: 0; font-size: 17px; font-family: "Goudy", serif; color: var(--ink); }
+  .omni input::placeholder { color: #9c8a72; }
+  .kbd {
+    font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--ink-soft);
+    border: 1px solid var(--hairline); border-bottom-width: 2px; border-radius: 4px; padding: 2px 6px; background: #f6efe0;
+  }
+
+  /* --- result rows (direction A) --- */
+  .rows { display: flex; flex-direction: column; gap: 1px; background: var(--hairline); border: 1px solid var(--hairline); margin-top: 22px; }
+  .row { display: grid; grid-template-columns: 58px 1fr auto; gap: 16px; background: #faf5e9; padding: 14px 16px; align-items: center; }
+  .row:hover { background: #fffcf4; }
+  .row .mini { box-shadow: 0 6px 14px -8px rgba(36,27,18,.9); }
+  .row h3 { font-size: 17px; }
+  .row .by { font-size: 13.5px; color: var(--ink-soft); margin-top: 2px; }
+  .row p { margin: 6px 0 0; font-size: 14.5px; color: #4c3d2d; }
+  .row .meta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+  /* --- side rail --- */
+  .rail { display: flex; flex-direction: column; gap: 18px; }
+  .card { border: 1px solid var(--hairline); background: #faf5e9; padding: 16px; }
+  .card h4 { font-size: 15px; margin-bottom: 2px; }
+  .card .sub { font-size: 13.5px; color: var(--ink-soft); margin: 0 0 10px; }
+  .stack { display: flex; flex-direction: column; gap: 10px; }
+  .tiny { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+  .tiny h5 { font-family: "Literata", serif; font-size: 13.5px; margin: 0; font-weight: 600; }
+  .tiny small { color: var(--ink-soft); font-size: 12.5px; }
+
+  /* =========================================================
+     B — the shelf
+     ========================================================= */
+  .shelfapp { background: var(--walnut-dark); color: #f3e9d6; }
+  .shelfapp .appbar { background: linear-gradient(#3a2820, #2b1d17); border-bottom: 1px solid rgba(255,255,255,.08); }
+  .shelfapp .brand { color: #f7efdd; }
+  .shelfapp .brand span { color: #d8ac63; }
+  .shelfapp .nav a { color: #cdbda4; }
+  .shelfapp .nav a[aria-current="page"] { color: #2b1d17; background: #d8ac63; box-shadow: none; }
+  .shelfapp .nav a:hover { color: #fff; background: rgba(255,255,255,.08); }
+  .shelfapp .who { color: #cdbda4; }
+  .shelfapp .avatar { background: #d8ac63; color: #2b1d17; }
+  .shelfwrap { display: grid; grid-template-columns: 226px 1fr; min-height: 560px; }
+  @media (max-width: 900px) { .shelfwrap { grid-template-columns: 1fr; } .shelfrail { display: none; } }
+  .shelfrail {
+    background: linear-gradient(90deg, #3b2a22, #33241d);
+    border-right: 1px solid rgba(255,255,255,.07);
+    padding: 20px 16px;
+  }
+  .shelfrail h6 { margin: 0 0 8px; font-family: "Gothic", sans-serif; text-transform: uppercase; letter-spacing: .12em; font-size: 12px; color: #a8957a; }
+  .facet { display: flex; justify-content: space-between; gap: 8px; padding: 7px 9px; font-size: 14px; color: #d3c3a9; border-radius: 2px; width: 100%; background: none; border: 0; text-align: left; }
+  .facet:hover { background: rgba(255,255,255,.06); color: #fff; }
+  .facet[aria-pressed="true"] { background: rgba(216, 172, 99, .16); color: #f6e8cd; box-shadow: inset 2px 0 0 #d8ac63; }
+  .facet em { font-style: normal; font-family: "Gothic", sans-serif; color: #a8957a; font-size: 13px; }
+  .shelfmain { padding: 20px 22px 26px; background:
+      radial-gradient(120% 80% at 50% -20%, rgba(255,255,255,.06), transparent 60%),
+      var(--walnut-dark); }
+  .shelfhead { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+  .shelfhead .omni { flex: 1; min-width: 260px; background: #241812; border-color: #55402f; box-shadow: none; }
+  .shelfhead .omni input { color: #f3e9d6; }
+  .shelfhead .omni input::placeholder { color: #9c8770; }
+  .railnote { font-size: 13px; color: #a8957a; }
+
+  .bay { position: relative; padding: 22px 18px 0; margin-top: 16px;
+    background:
+      linear-gradient(rgba(0,0,0,.12), rgba(0,0,0,.5)),
+      repeating-linear-gradient(90deg, rgba(0,0,0,.5) 0 2px, rgba(255,255,255,.04) 2px 3px, transparent 3px 124px),
+      #2a1c16;
+    box-shadow: inset 0 32px 30px -14px #120b07, inset 16px 0 20px -14px #120b07, inset -16px 0 20px -14px #120b07;
+    border-radius: 2px 2px 0 0;
+  }
+  .shelfedge { height: 16px; background: linear-gradient(#7a563d, #4a3427 55%, #33241b);
+    box-shadow: inset 0 1px 0 #9a6f4c, inset 0 -4px 6px -3px rgba(0,0,0,.6); border-radius: 0 0 2px 2px; }
+  .faces { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+  .cov { width: 96px; background: none; border: 0; padding: 0; text-align: left; transition: transform .18s ease; }
+  .cov .cover { width: 96px; }
+  .cov:hover { transform: translateY(-6px); }
+  .cov small { display: block; margin-top: 7px; font-size: 12px; color: #cbb99c; line-height: 1.3; }
+  .spines { display: flex; align-items: flex-end; gap: 2px; }
+  .spine {
+    writing-mode: vertical-rl; text-orientation: mixed;
+    width: 34px; border: 0; border-radius: 2px 2px 0 0;
+    padding: 10px 5px; display: flex; align-items: center; justify-content: flex-start;
+    font-family: "Literata", serif; font-size: 11.5px; color: #f6ecd8; text-align: left;
+    box-shadow: inset -2px 0 4px -2px rgba(0,0,0,.5), inset 2px 0 0 rgba(255,255,255,.14);
+    transition: transform .16s ease;
+  }
+  .spine:hover { transform: translateY(-8px); }
+  .spine.tall { height: 190px; }
+  .spine.short { height: 164px; }
+  .spine.lean { rotate: -7deg; }
+  .shelfdeck h3 { font-size: 18px; color: #f6ecd8; margin-top: 26px; }
+  .shelfdeck p { color: #bda98c; font-size: 14px; margin: 4px 0 0; max-width: 60ch; }
+
+  /* =========================================================
+     C — the desk
+     ========================================================= */
+  .hero-read {
+    display: grid; grid-template-columns: 116px 1fr; gap: 20px;
+    border: 1px solid var(--hairline); background: linear-gradient(120deg, #fbf6ea, #f3e9d6);
+    padding: 18px; border-radius: 4px; box-shadow: var(--shadow); align-items: center;
+  }
+  .hero-read .cover { width: 116px; }
+  .progress { height: 7px; background: #e3d4b7; border-radius: 99px; overflow: hidden; margin: 14px 0 8px; }
+  .progress i { display: block; height: 100%; width: 50%; background: linear-gradient(90deg, var(--sage), #5c8069); }
+  .meterlabel { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-soft); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+  @media (max-width: 780px) { .grid2 { grid-template-columns: 1fr; } }
+  .due { display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--hairline); background: #faf5e9; padding: 13px 14px; }
+  .due .n { font-family: "Gothic", sans-serif; font-size: 22px; color: var(--brass); line-height: 1; min-width: 26px; }
+  .due h5 { margin: 0; font-family: "Literata", serif; font-size: 14.5px; }
+  .due p { margin: 3px 0 0; font-size: 13px; color: var(--ink-soft); }
+  .ask { border: 1px solid var(--walnut); background: #fffdf7; padding: 14px; border-radius: 4px; }
+  .ask .q { font-size: 15.5px; color: #3d3125; min-height: 52px; }
+  .ask .cite { margin-top: 12px; border-top: 1px dashed var(--hairline); padding-top: 11px; font-size: 13px; color: var(--ink-soft); }
+  .ask .cite b { color: var(--ink); font-weight: 600; }
+  .rec { border-left: 2px solid var(--brass); padding-left: 12px; }
+  .rec h5 { margin: 0; font-family: "Literata", serif; font-size: 14.5px; }
+  .rec p { margin: 2px 0 0; font-size: 13px; color: var(--ink-soft); }
+  .strip { display: flex; gap: 2px; align-items: flex-end; height: 96px; padding: 0 10px;
+    background: linear-gradient(rgba(0,0,0,.1), rgba(0,0,0,.45)), #3a2820; border-radius: 2px; }
+  .strip .spine { height: 78px; width: 26px; font-size: 10px; padding: 6px 4px; }
+
+  /* =========================================================
+     TODAY — faithful slate recreation
+     ========================================================= */
+  .slate { background: #020617; color: #e2e8f0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .slate .appbar { background: rgba(15, 23, 42, .8); border-bottom: 1px solid #1e293b; padding: 13px 24px; }
+  .slate .brand { font-family: inherit; font-weight: 600; font-size: 18px; color: #818cf8; }
+  .slate .brand span { color: #818cf8; }
+  .slate .nav a { color: #cbd5e1; font-size: 14px; border-radius: 4px; padding: 6px 12px; }
+  .slate .nav a[aria-current="page"] { background: #4f46e5; color: #fff; }
+  .slate .nav a:hover { background: #1e293b; color: #fff; }
+  .slate .body { padding: 32px 24px 40px; }
+  .slate h1 { font-family: inherit; font-size: 24px; font-weight: 700; }
+  .slate .lede { color: #94a3b8; font-size: 14px; margin: 4px 0 0; }
+  .slate .searchrow { display: flex; gap: 8px; }
+  .slate .searchrow input { background: #0f172a; border: 1px solid #334155; border-radius: 4px; padding: 8px 12px; color: #e2e8f0; font-size: 14px; width: 260px; }
+  .slate .searchrow input::placeholder { color: #64748b; }
+  .slate .searchrow button { background: #1e293b; border: 0; color: #e2e8f0; border-radius: 4px; padding: 8px 12px; font-size: 14px; }
+  .slate .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 26px; }
+  @media (max-width: 860px) { .slate .cards { grid-template-columns: 1fr; } }
+  .slate .bcard { border: 1px solid #1e293b; background: rgba(15, 23, 42, .7); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between; }
+  .slate .toprow { display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8; text-transform: uppercase; }
+  .slate .toprow .pill { background: #1e293b; border-radius: 4px; padding: 2px 8px; text-transform: none; }
+  .slate .bcard h2 { font-family: inherit; font-size: 18px; font-weight: 600; margin: 8px 0 0; }
+  .slate .bcard .by { color: #a5b4fc; font-size: 12px; margin: 4px 0 0; }
+  .slate .bcard p { color: #94a3b8; font-size: 14px; margin: 8px 0 0; }
+  .slate .foot { display: flex; justify-content: space-between; border-top: 1px solid #1e293b; margin-top: 16px; padding-top: 12px; font-size: 12px; color: #94a3b8; }
+  .slate .foot .links { display: flex; gap: 12px; }
+  .slate .foot .links b { color: #34d399; font-weight: 500; }
+  .slate .foot .links i { color: #818cf8; font-style: normal; }
+
+  .fine { margin-top: 44px; font-size: 13.5px; color: #6b5945; max-width: 78ch; }
+  .fine code { font-family: ui-monospace, monospace; font-size: 12.5px; background: rgba(36,27,18,.07); padding: 1px 5px; border-radius: 3px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="pagehead">
+    <p class="eyebrow">ReadSphere AI · frontend review · 2026-12-31</p>
+    <h1>One library, four ways to stand in it</h1>
+    <p>
+      The same six sample titles from <code>ReadSphere Sample Texts</code>, rendered four ways: the app as it
+      ships today, then three directions for the redesign. The paper palette and the three typefaces are the
+      ones already in <code>frontend/src/library</code> — this is not a new brand, it is the existing one, applied
+      consistently.
+    </p>
+    <hr class="rule" />
+  </header>
+
+  <div class="switcher" role="tablist" aria-label="Design directions">
+    <button class="switch" role="tab" aria-selected="true" data-target="today"><b>Today</b> slate &amp; indigo</button>
+    <button class="switch" role="tab" aria-selected="false" data-target="a"><b>A</b> Search-first</button>
+    <button class="switch" role="tab" aria-selected="false" data-target="b"><b>B</b> Shelf-first</button>
+    <button class="switch" role="tab" aria-selected="false" data-target="c"><b>C</b> Study-first</button>
+  </div>
+
+  <!-- ============ TODAY ============ -->
+  <section class="panel is-on" id="today" role="tabpanel">
+    <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">localhost:5173 — Discover</div></div>
+    <div class="screen">
+      <div class="app slate">
+        <div class="appbar">
+          <div class="brand">ReadSphere AI <span style="background:#1e293b;color:#cbd5e1;font-size:12px;padding:2px 8px;border-radius:4px;font-weight:400;margin-left:6px">Digital Library v1</span></div>
+          <div class="spacer"></div>
+          <nav class="nav"><a href="#" aria-current="page">Discover</a><a href="#">My Library</a><a href="#">Librarian</a><a href="#">Sample Reader (reader)</a><a href="#">Sign out</a></nav>
+        </div>
+        <div class="body">
+          <div style="display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:center">
+            <div>
+              <h1>Rights-Aware Book Catalogue</h1>
+              <p class="lede">Discover books and open rights-verified editions in the interactive Web Reader.</p>
+            </div>
+            <div class="searchrow"><input placeholder="Search title or description..." /><button>Refresh</button></div>
+          </div>
+          <div class="cards">
+            <article class="bcard">
+              <div><div class="toprow"><span>EN</span><span class="pill">published</span></div>
+                <h2>Foundations of Information Retrieval</h2><p class="by">ReadSphere Sample Texts</p>
+                <p>A sample introduction to inverted indexes, ranking functions and semantic search over a digital library.</p></div>
+              <div class="foot"><span>1 edition(s)</span><div class="links"><b>Read</b><i>Details &amp; rights</i></div></div>
+            </article>
+            <article class="bcard">
+              <div><div class="toprow"><span>EN</span><span class="pill">published</span></div>
+                <h2>Distributed Systems in Plain Words</h2><p class="by">ReadSphere Sample Texts</p>
+                <p>How independent machines agree, fail and recover. A short sample text on consensus and replication.</p></div>
+              <div class="foot"><span>1 edition(s)</span><div class="links"><b>Read</b><i>Details &amp; rights</i></div></div>
+            </article>
+            <article class="bcard">
+              <div><div class="toprow"><span>EN</span><span class="pill">published</span></div>
+                <h2>A Gentle Course in Probability</h2><p class="by">ReadSphere Sample Texts</p>
+                <p>Random variables, expectation and Bayesian reasoning, explained through everyday examples.</p></div>
+              <div class="foot"><span>1 edition(s)</span><div class="links"><b>Read</b><i>Details &amp; rights</i></div></div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="caption">
+      <div><h4>What works</h4>Builds clean, 70 kB gzipped, touch targets ≥ 44 px, and the rights rules are real. Nothing here is broken.</div>
+      <div><h4>What doesn't</h4>No cover, no icon, no hierarchy: the title, author, blurb and two text links all carry the same weight. <em>Details &amp; rights</em> is a database phrase, not a reader's. Nothing says "start here".</div>
+      <div class="verdict"><h4>Verdict</h4>Honest admin UI. It reads as a catalogue of records, not a library of books — and it shares nothing with the beautiful rack one click away.</div>
+    </div>
+  </section>
+
+  <!-- ============ A — SEARCH FIRST ============ -->
+  <section class="panel" id="a" role="tabpanel">
+    <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">readsphere.app — search</div></div>
+    <div class="screen">
+      <div class="app">
+        <div class="appbar">
+          <div class="brand">Read<span>Sphere</span></div>
+          <nav class="nav"><a href="#" aria-current="page">Discover</a><a href="#">My library</a><a href="#">Reading list</a></nav>
+          <div class="spacer"></div>
+          <div class="who"><span>Sample Reader</span><span class="avatar">S</span></div>
+        </div>
+        <div class="body">
+
+          <div style="max-width:640px;margin:6px auto 0;text-align:center">
+            <h1 style="font-size:30px">What do you want to understand?</h1>
+            <p style="color:var(--ink-soft);margin:6px 0 18px">Search 1,248 rights-verified titles — or ask a question and get cited passages.</p>
+          </div>
+
+          <div class="omni" style="max-width:760px;margin:0 auto">
+            <span aria-hidden="true" style="color:var(--brass);font-size:19px">⌕</span>
+            <input value="how do inverted indexes rank results" aria-label="Search the library" />
+            <span class="kbd">⌘K</span>
+            <button class="rbtn" style="min-height:34px">Search</button>
+          </div>
+
+          <div style="max-width:760px;margin:14px auto 0;display:flex;gap:8px;flex-wrap:wrap;justify-content:center">
+            <button class="chip" aria-pressed="true">All 1,248</button>
+            <button class="chip" aria-pressed="false">Readable now 412</button>
+            <button class="chip" aria-pressed="false">Rights verified</button>
+            <button class="chip" aria-pressed="false">Tamil</button>
+            <button class="chip" aria-pressed="false">Short reads</button>
+          </div>
+
+          <div class="cols" style="margin-top:26px">
+            <div>
+              <p class="eyebrow" style="margin-bottom:10px">6 results · ranked by relevance, then rights status</p>
+              <div class="rows">
+                <div class="row">
+                  <div class="cover mini tone-1" style="width:58px"><span class="t" style="font-size:10px">Foundations of IR</span><span></span></div>
+                  <div>
+                    <h3>Foundations of Information Retrieval</h3>
+                    <div class="by">ReadSphere Sample Texts · 3 chapters</div>
+                    <p>Chapter 2 <b>“Ranking functions”</b> answers this directly — inverted index construction, TF-IDF, then BM25.</p>
+                    <div class="meta"><span class="tag"><span class="dot"></span>Rights verified</span><span class="tag">EPUB</span><span class="tag">You're on 2 of 3</span></div>
+                  </div>
+                  <div class="rbtn">Continue</div>
+                </div>
+                <div class="row">
+                  <div class="cover mini tone-2" style="width:58px"><span class="t" style="font-size:10px">Distributed Systems</span><span></span></div>
+                  <div>
+                    <h3>Distributed Systems in Plain Words</h3>
+                    <div class="by">ReadSphere Sample Texts · 4 chapters</div>
+                    <p>Mentions inverted indexes once, in the chapter on search across replicas.</p>
+                    <div class="meta"><span class="tag"><span class="dot"></span>Rights verified</span><span class="tag">EPUB</span></div>
+                  </div>
+                  <div class="fbtn">Open</div>
+                </div>
+                <div class="row">
+                  <div class="cover mini tone-3" style="width:58px"><span class="t" style="font-size:10px">Probability</span><span></span></div>
+                  <div>
+                    <h3>A Gentle Course in Probability</h3>
+                    <div class="by">ReadSphere Sample Texts · 5 chapters</div>
+                    <p>Relevance is modelled here: how a ranker trades precision against recall.</p>
+                    <div class="meta"><span class="tag"><span class="dot"></span>Rights verified</span><span class="tag warn">Metadata only</span></div>
+                  </div>
+                  <div class="fbtn">Open</div>
+                </div>
+              </div>
+            </div>
+
+            <aside class="rail">
+              <div class="card">
+                <h4>New this week</h4>
+                <p class="sub">Cleared for reading by the librarian</p>
+                <div class="stack">
+                  <div class="tiny"><div class="cover tone-5" style="width:34px"></div><div><h5>Learning That Lasts</h5><small>Verified 3 days ago</small></div></div>
+                  <div class="tiny"><div class="cover tone-6" style="width:34px"></div><div><h5>How Markets Find a Price</h5><small>Verified 3 days ago</small></div></div>
+                  <div class="tiny"><div class="cover tone-2" style="width:34px"></div><div><h5>Cells, Genes and Ecosystems</h5><small>Verified 1 week ago</small></div></div>
+                </div>
+              </div>
+              <div class="card" style="background:#f3e9d6">
+                <h4>Can't find it?</h4>
+                <p class="sub" style="margin-bottom:12px">Request a title and the librarian will check whether we can carry it.</p>
+                <button class="fbtn" style="width:100%">Request a title</button>
+              </div>
+              <div class="card">
+                <h4>Why you can trust a result</h4>
+                <p class="sub" style="margin:0">Every title shows its licence and the evidence we hold. Nothing appears in search unless it is cleared for display in your jurisdiction.</p>
+              </div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="caption">
+      <div><h4>Optimises</h4>Finding one thing fast; the M5 semantic-search story; the first impression of “intelligent”; the zero-result and rights facets that make this library different.</div>
+      <div><h4>Costs</h4>Cold, and low on serendipity — you must know what to look for. The rack's craft, the warmest thing in the product, disappears from the main path. Also puts all weight on M5 existing.</div>
+      <div><h4>Best when</h4>The user is a researcher with a question, and the corpus is large enough that browsing is hopeless.</div>
+    </div>
+  </section>
+
+  <!-- ============ B — SHELF FIRST ============ -->
+  <section class="panel" id="b" role="tabpanel">
+    <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">readsphere.app — the shelf</div></div>
+    <div class="screen">
+      <div class="app shelfapp">
+        <div class="appbar">
+          <div class="brand">Read<span>Sphere</span></div>
+          <nav class="nav"><a href="#" aria-current="page">The shelves</a><a href="#">My library</a><a href="#">Study</a></nav>
+          <div class="spacer"></div>
+          <div class="who"><span>Sample Reader</span><span class="avatar">S</span></div>
+        </div>
+        <div class="shelfwrap">
+          <aside class="shelfrail">
+            <h6>Subjects</h6>
+            <button class="facet" aria-pressed="true">All shelves <em>1248</em></button>
+            <button class="facet">Computing <em>318</em></button>
+            <button class="facet">Mathematics <em>204</em></button>
+            <button class="facet">Life sciences <em>151</em></button>
+            <button class="facet">Economics <em>126</em></button>
+            <button class="facet">Education <em>94</em></button>
+            <h6 style="margin-top:20px">Reading</h6>
+            <button class="facet">Readable now <em>412</em></button>
+            <button class="facet">On my shelf <em>6</em></button>
+            <button class="facet">Not started <em>4</em></button>
+            <h6 style="margin-top:20px">Language</h6>
+            <button class="facet">English <em>1190</em></button>
+            <button class="facet">Tamil <em>58</em></button>
+          </aside>
+
+          <div class="shelfmain">
+            <div class="shelfhead">
+              <div class="omni" style="max-width:520px">
+                <span aria-hidden="true" style="color:#d8ac63">⌕</span>
+                <input placeholder="Search the shelves, or press ⌘K" aria-label="Search the shelves" />
+                <span class="kbd" style="background:#2f211a;color:#bda98c;border-color:#55402f">⌘K</span>
+              </div>
+              <span class="railnote">1,248 titles · 412 readable today</span>
+            </div>
+
+            <div class="shelfdeck">
+              <h3 style="margin-top:22px">Face out — recently cleared for reading</h3>
+              <p>What a librarian verified this fortnight, turned so you can see the cover.</p>
+              <div class="bay">
+                <div class="faces">
+                  <button class="cov"><div class="cover tone-1"><span class="t">Foundations of Information Retrieval</span><span class="a">Sample Texts</span></div><small>2 of 3 chapters</small></button>
+                  <button class="cov"><div class="cover tone-2"><span class="t">Distributed Systems in Plain Words</span><span class="a">Sample Texts</span></div><small>Not started</small></button>
+                  <button class="cov"><div class="cover tone-3"><span class="t">A Gentle Course in Probability</span><span class="a">Sample Texts</span></div><small>Not started</small></button>
+                  <button class="cov"><div class="cover tone-4"><span class="t">Cells, Genes and Ecosystems</span><span class="a">Sample Texts</span></div><small>Finished</small></button>
+                  <button class="cov"><div class="cover tone-5"><span class="t">Learning That Lasts</span><span class="a">Sample Texts</span></div><small>Not started</small></button>
+                  <button class="cov"><div class="cover tone-6"><span class="t">How Markets Find a Price</span><span class="a">Sample Texts</span></div><small>Not started</small></button>
+                </div>
+              </div>
+              <div class="shelfedge"></div>
+
+              <h3>Spine out — the rest of the computing shelf</h3>
+              <p>Shelved tight, as the rack in My Library already does. Hover to pull one out; arrow keys work too.</p>
+              <div class="bay">
+                <div class="spines">
+                  <button class="spine tall tone-6">Algorithms in Practice</button>
+                  <button class="spine short tone-1">Compilers, Gently</button>
+                  <button class="spine tall tone-3">Programming Tamil Typography</button>
+                  <button class="spine short lean tone-4">Networks</button>
+                  <button class="spine tall tone-2">Data Structures Revisited</button>
+                  <button class="spine short tone-5">Operating Systems</button>
+                  <button class="spine tall tone-4">Machine Learning Basics</button>
+                  <button class="spine short tone-1">Cryptography</button>
+                  <button class="spine tall tone-3">Databases</button>
+                  <button class="spine short tone-6">Human–Computer Interaction</button>
+                </div>
+              </div>
+              <div class="shelfedge"></div>
+              <p style="margin-top:14px;font-size:13px;color:#a8957a">Showing 16 of 318 on this shelf · <span style="color:#d8ac63">Show the next bay</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="caption">
+      <div><h4>Optimises</h4>Warmth, memorability, browsing, and continuity with the one screen that already has real craft. Search stays one keystroke away, so browsing never traps you.</div>
+      <div><h4>Costs</h4>Weakest at 500+ titles, needs cover art to look good, and more layout work per breakpoint. Real cost: getting covers for public-domain/rights-verified titles.</div>
+      <div class="verdict"><h4>My recommendation</h4>The shelf is the only part of this product you could not swap for another library's UI. Make it the shell; put A's omnibox in the header; use C as the signed-in home.</div>
+    </div>
+  </section>
+
+  <!-- ============ C — STUDY FIRST ============ -->
+  <section class="panel" id="c" role="tabpanel">
+    <div class="chrome"><div class="dots"><i></i><i></i><i></i></div><div class="url">readsphere.app — your desk</div></div>
+    <div class="screen">
+      <div class="app">
+        <div class="appbar">
+          <div class="brand">Read<span>Sphere</span></div>
+          <nav class="nav"><a href="#">The shelves</a><a href="#">My library</a><a href="#" aria-current="page">Study</a></nav>
+          <div class="spacer"></div>
+          <div class="who"><span>Sample Reader</span><span class="avatar">S</span></div>
+        </div>
+        <div class="body">
+          <p class="eyebrow">Good evening, Sample · 14-day streak</p>
+          <h1 style="font-size:26px;margin-top:6px">Your desk</h1>
+
+          <div class="hero-read" style="margin-top:16px">
+            <div class="cover tone-1"><span class="t">Foundations of Information Retrieval</span><span class="a">Sample Texts</span></div>
+            <div>
+              <p class="eyebrow" style="color:var(--sage)">Continue reading</p>
+              <h2 style="font-size:21px;margin-top:4px">Chapter 2 — Ranking functions</h2>
+              <p style="color:var(--ink-soft);margin:6px 0 0;font-size:14.5px">You stopped at “BM25 saturates term frequency, which stops one repeated word from dominating.”</p>
+              <div class="progress"><i></i></div>
+              <div class="meterlabel"><span>2 of 3 chapters</span><span>12 min left</span></div>
+              <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+                <button class="rbtn">Resume at that paragraph</button>
+                <button class="fbtn">Open contents</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid2">
+            <div>
+              <h3 style="font-size:16px;margin-bottom:10px">Concepts due for review <span style="font-family:Gothic;color:var(--brass);font-size:14px">3</span></h3>
+              <div class="stack">
+                <div class="due"><span class="n">01</span><div><h5>Inverted index</h5><p>Built from a highlight in chapter 1 · 4 supporting passages</p></div></div>
+                <div class="due"><span class="n">02</span><div><h5>TF-IDF weighting</h5><p>You viewed this twice but never wrote about it — mastery still low</p></div></div>
+                <div class="due"><span class="n">03</span><div><h5>Precision vs recall</h5><p>Appears in two of your books; one contradicting passage found</p></div></div>
+              </div>
+              <p style="font-size:12.5px;color:var(--ink-soft);margin-top:10px">Every card links to the passage it came from. Viewing is not mastery — only review counts.</p>
+            </div>
+
+            <div>
+              <h3 style="font-size:16px;margin-bottom:10px">Ask across my library</h3>
+              <div class="ask">
+                <div class="q">“Compare how the probability book and the IR book treat relevance.”</div>
+                <div class="cite">
+                  <b>Cited answer · 2 sources</b><br />
+                  Ch. 4 of <em>A Gentle Course in Probability</em> (p. 61) frames relevance as expected utility; Ch. 2 of <em>Foundations of IR</em> (p. 24) treats it as a ranking judgement.
+                  <br /><span style="color:var(--sage)">Both passages quoted under verified display rights.</span>
+                </div>
+                <div style="display:flex;gap:8px;margin-top:12px"><button class="rbtn" style="min-height:36px">Ask</button><button class="fbtn" style="min-height:36px">Show evidence</button></div>
+              </div>
+              <h3 style="font-size:16px;margin:18px 0 10px">On your shelf</h3>
+              <div class="strip">
+                <button class="spine tone-1">Foundations of IR</button>
+                <button class="spine tone-2">Distributed Systems</button>
+                <button class="spine tone-3">Probability</button>
+                <button class="spine tone-4">Cells, Genes</button>
+                <button class="spine tone-5">Learning</button>
+              </div>
+              <div class="rec" style="margin-top:14px"><h5>Because you're reading about ranking</h5><p>Two rights-verified titles on evaluation metrics were cleared this week.</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="caption">
+      <div><h4>Optimises</h4>Daily return visits, the Knowledge Twin story (M9), and a place to put M5–M9 output that isn't a settings page.</div>
+      <div><h4>Costs</h4>Depends on M5–M9 having shipped; a first-time visitor sees an empty desk. Highest backend dependency of the three.</div>
+      <div><h4>Best when</h4>Used as the signed-in home page behind B's public shelves — not as the front door.</div>
+    </div>
+  </section>
+
+  <p class="fine">
+    <b>How this was made:</b> a single static file, no build step, no external assets — the three typefaces and the
+    paper/walnut palette come from <code>frontend/src/library/fonts</code> and <code>library.css</code>, so what you see
+    is what the app can already draw. Covers are CSS gradients standing in for real cover art. Nothing here is
+    committed product code; it exists to make the decision on direction B/A/C concrete before anything is built.
+  </p>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll(".switch")];
+  const panels = [...document.querySelectorAll(".panel")];
+  function show(id) {
+    tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.target === id)));
+    panels.forEach((p) => p.classList.toggle("is-on", p.id === id));
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.target)));
+  tabs.forEach((t, i) => t.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    const next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+    next.focus(); show(next.dataset.target);
+  }));
+  if (location.hash) show(location.hash.slice(1));
+</script>
+</body>
+</html>
