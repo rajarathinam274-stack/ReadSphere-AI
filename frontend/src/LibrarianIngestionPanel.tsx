@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "./api";
+import { Notices } from "./Notices";
 import type { Book, ContentRights, EditionFile, IngestionJob } from "./types";
 
 interface LibrarianIngestionPanelProps {
@@ -176,16 +177,7 @@ export function LibrarianIngestionPanel({
         </p>
       </div>
 
-      {statusMsg && (
-        <div className="rounded border border-emerald-700 bg-emerald-950/60 px-3 py-2 text-xs text-emerald-200">
-          {statusMsg}
-        </div>
-      )}
-      {errorMsg && (
-        <div className="rounded border border-rose-700 bg-rose-950/60 px-3 py-2 text-xs text-rose-200">
-          {errorMsg}
-        </div>
-      )}
+      <Notices status={statusMsg} error={errorMsg} className="mt-5 px-3 py-2 text-xs" />
 
       {books.length === 0 ? (
         <p className="text-sm text-slate-400">Create a book first to attach editions and upload files.</p>
@@ -193,8 +185,9 @@ export function LibrarianIngestionPanel({
         <>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs text-slate-400">Target Book</label>
+              <label htmlFor="target-book" className="block text-xs text-slate-400">Target Book</label>
               <select
+                id="target-book"
                 value={selectedBook?.id ?? ""}
                 onChange={(e) => setSelectedBookId(e.target.value)}
                 className="mt-1 w-full rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
@@ -207,9 +200,10 @@ export function LibrarianIngestionPanel({
               </select>
             </div>
             <div>
-              <label className="block text-xs text-slate-400">Target Edition</label>
+              <label htmlFor="target-edition" className="block text-xs text-slate-400">Target Edition</label>
               <div className="mt-1 flex flex-wrap gap-2">
                 <select
+                  id="target-edition"
                   value={selectedEditionId}
                   onChange={(e) => setSelectedEditionId(e.target.value)}
                   className="flex-1 rounded border border-slate-700 bg-slate-950 px-3 py-2 text-sm"
@@ -240,6 +234,7 @@ export function LibrarianIngestionPanel({
                   ))}
                 </select>
                 <input
+                  aria-label="Label for the new edition"
                   value={editionLabel}
                   onChange={(e) => setEditionLabel(e.target.value)}
                   placeholder="Edition label"
@@ -259,11 +254,12 @@ export function LibrarianIngestionPanel({
 
           {selectedEditionId && (
             <form onSubmit={handleUpload} className="space-y-3 rounded border border-slate-800 bg-slate-950/70 p-4">
-              <label className="block text-xs font-medium text-slate-300">
+              <label htmlFor="edition-file" className="block text-xs font-medium text-slate-300">
                 Upload PDF or EPUB File
               </label>
               <div className="flex flex-wrap items-center gap-3">
                 <input
+                  id="edition-file"
                   type="file"
                   accept=".pdf,.epub,application/pdf,application/epub+zip"
                   onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
@@ -301,7 +297,7 @@ export function LibrarianIngestionPanel({
                     <div className="font-medium text-slate-200">
                       {f.original_filename} ({f.file_format.toUpperCase()} • {f.byte_size} bytes)
                     </div>
-                    <div className="text-slate-500">
+                    <div className="text-slate-400">
                       SHA-256: {f.sha256_checksum.slice(0, 16)}... • approval:{" "}
                       <span className="text-slate-300">{f.approval_status}</span>
                       {f.needs_ocr ? " • ⚠ Selective OCR recommended" : ""}
@@ -309,7 +305,7 @@ export function LibrarianIngestionPanel({
                   </div>
                   <div className="flex gap-2">
                     <select
-                      aria-label="Approval status"
+                      aria-label={`Approval status of ${f.original_filename}`}
                       value={f.approval_status}
                       onChange={(e) =>
                         void handleApprovalChange(
@@ -326,6 +322,7 @@ export function LibrarianIngestionPanel({
                     <button
                       type="button"
                       onClick={() => void handleDeleteFile(f.id)}
+                      aria-label={`Remove ${f.original_filename}`}
                       className="rounded border border-rose-800 px-2 py-1 text-rose-300 hover:bg-rose-950/60"
                     >
                       Remove

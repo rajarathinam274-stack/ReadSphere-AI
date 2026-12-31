@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api";
+import { Link, entryState, navigate, paths } from "../router";
 import type { Book, ReaderPayload, ReadingProgress } from "../types";
 import { BookRack, RackPlaceholder } from "./BookRack";
 import { OpenBook, type ShelfPlace } from "./OpenBook";
@@ -10,9 +11,8 @@ interface MyLibraryProps {
   token: string;
   readerName: string;
   progress: ReadingProgress[];
-  onRead: (editionId: string, chapter?: number) => void;
-  onDetails: (book: Book) => void;
-  onBrowse: () => void;
+  /** The book named in the address, to be shown off its shelf. */
+  openKey: string | null;
 }
 
 type Filter = "all" | ReadingStatus;
@@ -25,6 +25,9 @@ const FILTERS: [Filter, string][] = [
 ];
 
 const PAGE = 100;
+
+const read = (editionId: string, chapter?: number) =>
+  navigate(paths.reader(editionId, chapter), { state: { from: "library", saveChapter: chapter !== undefined } });
 
 /** Titles are measured to fit their spines, so the lettering has to be there first. Never wait long for it. */
 function loadLettering(): Promise<unknown> {
@@ -43,10 +46,11 @@ async function loadCatalogue(token: string): Promise<Book[]> {
   return items;
 }
 
-export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBrowse }: MyLibraryProps) {
+export function MyLibrary({ token, readerName, progress, openKey }: MyLibraryProps) {
   const [catalogue, setCatalogue] = useState<Book[] | null>(null);
   const [strays, setStrays] = useState<StrayBook[]>([]);
   const [lost, setLost] = useState(0);
+  const [settled, setSettled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -85,6 +89,7 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
   useEffect(() => {
     if (!catalogue) return;
     let stopped = false;
+    setSettled(false);
     const listed = new Set(catalogue.flatMap((b) => b.editions.map((e) => e.id)));
     const missing = progress.filter((p) => !listed.has(p.edition_id));
     void Promise.allSettled(missing.map((p) => loadPages(p.edition_id))).then((results) => {
@@ -97,6 +102,7 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
       });
       setStrays(found);
       setLost(missing.length - found.length);
+      setSettled(true);
     });
     return () => {
       stopped = true;
@@ -129,13 +135,26 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
     return { rect: button.getBoundingClientRect(), faceOut: button.classList.contains("is-faced"), fit: fitted };
   }, [buttonFor, taken]);
 
+  // The address says which book is out. A book on its way back stays drawn until it reaches the shelf.
+  const wantedBook = openKey ? books.find((b) => b.key === openKey) : undefined;
+  const addressKey = useRef(openKey);
+  const putAway = useRef<string | null>(null);
+  useEffect(() => {
+    addressKey.current = openKey;
+    if (openKey !== putAway.current) putAway.current = null;
+    if (wantedBook && !putAway.current) setTaken((now) => (now?.key === wantedBook.key ? now : wantedBook));
+  }, [openKey, wantedBook]);
+
   const returned = useRef<string | null>(null);
   const onClosed = useCallback(() => {
-    setTaken((book) => {
-      returned.current = book?.key ?? null;
-      return null;
-    });
-  }, []);
+    const key = taken?.key ?? null;
+    returned.current = key;
+    setTaken(null);
+    if (!key || addressKey.current !== key) return; // Back was pressed, so the address has moved already
+    putAway.current = key;
+    if (entryState().overRack) window.history.back();
+    else navigate(paths.library(), { replace: true });
+  }, [taken]);
 
   useEffect(() => {
     if (taken || !returned.current) return;
@@ -151,7 +170,7 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
       <p className="mt-1 text-sm text-slate-400">Your reading history and annotations are private by default.</p>
 
       {error ? (
-        <div className="mt-6 rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
+        <div role="alert" className="mt-6 rounded border border-rose-800 bg-rose-950/50 p-4 text-sm text-rose-200">
           <p>{error}</p>
           <button type="button" onClick={() => void load()} className="mt-3 min-h-11 rounded bg-rose-800 px-4 text-white hover:bg-rose-700">
             Try again
@@ -170,13 +189,13 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
                 You were reading <strong className="font-semibold text-slate-50">{current.title}</strong>
                 {current.chapter ? `, chapter ${current.chapter}` : ""}.
               </span>
-              <button
-                type="button"
-                onClick={() => onRead(current.editionId!)}
-                className="min-h-11 rounded bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
+              <Link
+                href={paths.reader(current.editionId)}
+                state={{ from: "library" }}
+                className="flex min-h-11 items-center rounded bg-indigo-600 px-4 text-sm font-medium text-white hover:bg-indigo-500"
               >
                 Resume
-              </button>
+              </Link>
             </p>
           )}
 
@@ -206,11 +225,17 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
             </div>
           )}
 
+          {openKey && !wantedBook && settled && (
+            <p role="status" className="mt-4 text-sm text-amber-200">
+              The book in this link is not on your rack. It may have been withdrawn.
+            </p>
+          )}
+
           <div className="mt-5" ref={rackRef}>
             {catalogue === null ? (
               <RackPlaceholder />
             ) : shown.length > 0 ? (
-              <BookRack books={shown} takenKey={taken?.key ?? null} onPick={setTaken} />
+              <BookRack books={shown} takenKey={taken?.key ?? null} onPick={(book) => navigate(paths.library(book.key), { state: { overRack: true } })} />
             ) : (
               <div className="rounded border border-slate-800 bg-slate-900 p-6 text-sm text-slate-300">
                 <p>{wanted ? `No books here match “${query.trim()}”.` : "No books here yet."}</p>
@@ -243,9 +268,10 @@ export function MyLibrary({ token, readerName, progress, onRead, onDetails, onBr
           findPlace={findPlace}
           loadPages={loadPages}
           onClosed={onClosed}
-          onRead={onRead}
-          onDetails={(book) => book.record && onDetails(book.record)}
-          onBrowse={onBrowse}
+          recalled={openKey !== taken.key}
+          onRead={read}
+          onDetails={(book) => book.record && navigate(paths.book(book.record.id))}
+          onBrowse={() => navigate(paths.discover())}
         />
       )}
     </section>

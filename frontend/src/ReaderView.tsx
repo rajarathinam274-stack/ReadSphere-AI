@@ -1,14 +1,16 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { Notices } from "./Notices";
+import { Link, entryState, lastMovement, navigate, paths } from "./router";
 import type { Chapter, InBookSearchHit, ReaderPayload } from "./types";
 
 interface ReaderViewProps {
   token: string;
   editionId: string;
-  /** Open at this chapter instead of the saved place, and save it as the new place. */
-  startChapter?: number;
-  backLabel?: string;
-  onBack: () => void;
+  /** Chapter number in the address, or null to open at the saved place. */
+  chapter: number | null;
+  back: { href: string; label: string };
+  onTitle: (title: string) => void;
 }
 
 const HIGHLIGHT_STYLES: Record<string, string> = {
@@ -18,11 +20,10 @@ const HIGHLIGHT_STYLES: Record<string, string> = {
   rose: "border-rose-600/60 bg-rose-950/40 text-rose-100"
 };
 
-export function ReaderView({ token, editionId, startChapter, backLabel = "Back to Catalogue", onBack }: ReaderViewProps) {
+export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderViewProps) {
   const [data, setData] = useState<ReaderPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
-  const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
   const [bookQuery, setBookQuery] = useState("");
   const [searchHits, setSearchHits] = useState<InBookSearchHit[] | null>(null);
@@ -40,26 +41,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
     setUnavailableReason(null);
     try {
       const res = await api.openReader(token, editionId);
-      const startIdx = startChapter ? res.chapters.findIndex((c) => c.chapter_number === startChapter) : -1;
-      // One-chapter books count as finished as soon as they are saved, so opening one saves nothing.
-      if (startIdx >= 0 && res.chapters.length > 1) {
-        try {
-          res.reading_progress = await api.saveReadingProgress(token, editionId, {
-            location: `chapter:${startChapter}`,
-            progress: Math.round(((startIdx + 1) / res.chapters.length) * 1000) / 10
-          });
-        } catch (err) {
-          setActionError(err instanceof ApiError ? err.message : "Failed to save progress.");
-        }
-      }
       setData(res);
-      if (startIdx >= 0) {
-        setActiveChapterIdx(startIdx);
-      } else if (res.reading_progress?.location.startsWith("chapter:")) {
-        const chNum = Number(res.reading_progress.location.split(":")[1]);
-        const foundIdx = res.chapters.findIndex((c) => c.chapter_number === chNum);
-        if (foundIdx >= 0) setActiveChapterIdx(foundIdx);
-      }
     } catch (err) {
       setUnavailableReason(
         err instanceof ApiError ? err.message : "This edition is currently unavailable."
@@ -67,34 +49,85 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
     } finally {
       setLoading(false);
     }
-  }, [editionId, startChapter, token]);
+  }, [editionId, token]);
 
   useEffect(() => {
     void loadReader();
   }, [loadReader]);
 
-  const activeChapter: Chapter | undefined = data?.chapters[activeChapterIdx];
-  const currentLocation = activeChapter ? `chapter:${activeChapter.chapter_number}` : "chapter:1";
+  const chapters = data?.chapters ?? [];
+  const indexOf = (location: string | undefined) =>
+    chapters.findIndex((c) => location === `chapter:${c.chapter_number}`);
+  const addressIdx = chapter === null ? -1 : indexOf(`chapter:${chapter}`);
+  const activeChapterIdx = addressIdx >= 0 ? addressIdx : Math.max(0, indexOf(data?.reading_progress?.location));
+  const activeChapter: Chapter | undefined = chapters[activeChapterIdx];
+  const activeNumber = activeChapter?.chapter_number;
+  const currentLocation = activeChapter ? `chapter:${activeNumber}` : "chapter:1";
 
-  async function handleSaveProgress(chapterIndex: number) {
+  async function handleSaveProgress(chapterIndex: number, quiet = false) {
     if (!data || data.chapters.length === 0) return;
     const ch = data.chapters[chapterIndex];
     const percent = Math.round(((chapterIndex + 1) / data.chapters.length) * 1000) / 10;
+    setActionError(null);
     try {
       const saved = await api.saveReadingProgress(token, editionId, {
         location: `chapter:${ch.chapter_number}`,
         progress: percent
       });
-      setData({ ...data, reading_progress: saved });
-      setActionStatus(`Saved progress at Chapter ${ch.chapter_number} (${percent}%).`);
+      setData((now) => now && { ...now, reading_progress: saved });
+      if (!quiet) setActionStatus(`Saved progress at Chapter ${ch.chapter_number} (${percent}%).`);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Failed to save progress.");
     }
   }
 
-  async function handleSelectChapter(idx: number) {
-    setActiveChapterIdx(idx);
-    await handleSaveProgress(idx);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastNumber = useRef<number | undefined>(undefined);
+
+  // Put the chapter on screen into the address, and save it if it was chosen inside the app.
+  useEffect(() => {
+    if (activeNumber === undefined) return;
+    const { saveChapter, ...state } = entryState();
+    if (addressIdx < 0 || saveChapter) {
+      navigate(paths.reader(editionId, activeNumber), { replace: true, state });
+    }
+    if (addressIdx < 0 && chapter !== null) {
+      setActionError(`This book has no chapter ${chapter}, so it is open at chapter ${activeNumber} instead.`);
+    }
+    // One-chapter books count as finished as soon as they are saved, so opening one saves nothing.
+    if (addressIdx >= 0 && saveChapter && chapters.length > 1) {
+      const arriving = lastNumber.current === undefined;
+      void handleSaveProgress(addressIdx, arriving);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once for each chapter shown
+  }, [activeNumber, chapter]);
+
+  // A change of chapter starts at its heading. Back and Forward keep the scroll position they had.
+  useEffect(() => {
+    const before = lastNumber.current;
+    lastNumber.current = activeNumber;
+    if (before === undefined || before === activeNumber) return;
+    headingRef.current?.focus({ preventScroll: true });
+    if (lastMovement() !== "back-forward") headingRef.current?.scrollIntoView({ block: "start" });
+  }, [activeNumber]);
+
+  const title = data
+    ? data.book_title + (activeChapter ? `, chapter ${activeNumber}: ${activeChapter.title}` : "")
+    : unavailableReason
+      ? "Book unavailable"
+      : null;
+  useEffect(() => {
+    if (title) onTitle(title);
+  }, [title, onTitle]);
+
+  /** Choosing a chapter saves it as the reader's place; following a bookmark only looks. */
+  const chapterState = (idx: number, save: boolean) => ({
+    from: entryState().from,
+    saveChapter: save && idx !== activeChapterIdx
+  });
+
+  function showChapter(idx: number, save: boolean) {
+    navigate(paths.reader(editionId, chapters[idx].chapter_number), { state: chapterState(idx, save) });
   }
 
   async function handleInBookSearch(e: FormEvent) {
@@ -188,23 +221,19 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
   }
 
   if (loading) {
-    return <p className="text-sm text-slate-400">Loading authorized reader...</p>;
+    return <p role="status" className="text-sm text-slate-400">Loading authorized reader...</p>;
   }
 
   if (unavailableReason || !data) {
     return (
-      <div className="rounded-lg border border-amber-800 bg-amber-950/40 p-6">
-        <h2 className="text-lg font-semibold text-amber-200">Book Unavailable in Reader</h2>
+      <div role="alert" className="rounded-lg border border-amber-800 bg-amber-950/40 p-6">
+        <h1 className="text-lg font-semibold text-amber-200">Book Unavailable in Reader</h1>
         <p className="mt-2 text-sm text-amber-100/90">
           {unavailableReason ?? "Access could not be verified."}
         </p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-4 rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
-        >
-          {backLabel}
-        </button>
+        <Link href={back.href} className="mt-4 inline-block rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700">
+          {back.label}
+        </Link>
       </div>
     );
   }
@@ -213,13 +242,9 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
         <div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="mb-1 text-xs text-indigo-400 hover:underline"
-          >
-            ← {backLabel}
-          </button>
+          <Link href={back.href} className="mb-1 inline-block text-xs text-indigo-400 hover:underline">
+            ← {back.label}
+          </Link>
           <h1 className="text-xl font-bold">{data.book_title}</h1>
           <p className="text-xs text-slate-400">
             {data.edition_label ?? "Edition"} ({data.format_type.toUpperCase()})
@@ -235,24 +260,18 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
         )}
       </div>
 
-      {actionStatus && (
-        <div className="rounded border border-emerald-800 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
-          {actionStatus}
-        </div>
-      )}
-      {actionError && (
-        <div className="rounded border border-rose-800 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
-          {actionError}
-        </div>
-      )}
+      <Notices status={actionStatus} error={actionError} className="mt-4 px-3 py-2 text-xs" />
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Left: Chapters & In-book Search */}
-        <aside className="space-y-4 lg:col-span-3">
+        <aside aria-label="Chapters and search" className="space-y-4 lg:col-span-3">
           <form onSubmit={handleInBookSearch} className="space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <label className="block text-xs font-semibold text-slate-300">Search Within Book</label>
+            <label htmlFor="book-search" className="block text-xs font-semibold text-slate-300">
+              Search Within Book
+            </label>
             <div className="flex gap-1.5">
               <input
+                id="book-search"
                 value={bookQuery}
                 onChange={(e) => setBookQuery(e.target.value)}
                 placeholder="Keyword..."
@@ -265,7 +284,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
             {searchHits !== null && (
               <div className="space-y-1.5 pt-2 text-xs">
                 <div className="flex items-center justify-between text-slate-400">
-                  <span>{searchHits.length} chapter match(es)</span>
+                  <span role="status">{searchHits.length} chapter match(es)</span>
                   <button type="button" onClick={() => setSearchHits(null)} className="text-indigo-400">
                     Clear
                   </button>
@@ -276,7 +295,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                     type="button"
                     onClick={() => {
                       const idx = data.chapters.findIndex((c) => c.id === hit.chapter_id);
-                      if (idx >= 0) void handleSelectChapter(idx);
+                      if (idx >= 0) showChapter(idx, true);
                     }}
                     className="block w-full rounded border border-slate-800 bg-slate-950 p-2 text-left hover:border-indigo-700"
                   >
@@ -300,17 +319,18 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
               <ul className="space-y-1">
                 {data.chapters.map((ch, idx) => (
                   <li key={ch.id}>
-                    <button
-                      type="button"
-                      onClick={() => void handleSelectChapter(idx)}
-                      className={`w-full rounded px-2.5 py-2 text-left text-xs ${
+                    <Link
+                      href={paths.reader(editionId, ch.chapter_number)}
+                      state={chapterState(idx, true)}
+                      aria-current={idx === activeChapterIdx ? "true" : undefined}
+                      className={`block rounded px-2.5 py-2 text-xs ${
                         idx === activeChapterIdx
                           ? "bg-indigo-600 text-white"
                           : "text-slate-300 hover:bg-slate-800"
                       }`}
                     >
                       {ch.chapter_number}. {ch.title}
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -325,7 +345,9 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
               <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
                 <div>
                   <span className="text-xs text-indigo-400">Chapter {activeChapter.chapter_number}</span>
-                  <h2 className="text-xl font-bold">{activeChapter.title}</h2>
+                  <h2 ref={headingRef} tabIndex={-1} data-landing className="scroll-mt-16 text-xl font-bold">
+                    {activeChapter.title}
+                  </h2>
                 </div>
                 <button
                   type="button"
@@ -342,7 +364,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                 <button
                   type="button"
                   disabled={activeChapterIdx === 0}
-                  onClick={() => void handleSelectChapter(activeChapterIdx - 1)}
+                  onClick={() => showChapter(activeChapterIdx - 1, true)}
                   className="rounded bg-slate-800 px-3 py-1.5 disabled:opacity-40"
                 >
                   Previous Chapter
@@ -357,7 +379,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                 <button
                   type="button"
                   disabled={activeChapterIdx >= data.chapters.length - 1}
-                  onClick={() => void handleSelectChapter(activeChapterIdx + 1)}
+                  onClick={() => showChapter(activeChapterIdx + 1, true)}
                   className="rounded bg-slate-800 px-3 py-1.5 disabled:opacity-40"
                 >
                   Next Chapter
@@ -372,11 +394,12 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
         </article>
 
         {/* Right: Private Bookmarks, Highlights & Notes */}
-        <aside className="space-y-4 lg:col-span-3">
+        <aside aria-label="Bookmarks, highlights and notes" className="space-y-4 lg:col-span-3">
           <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Bookmarks</h2>
             <form onSubmit={handleAddBookmark} className="mt-2 flex gap-1.5">
               <input
+                aria-label="Bookmark label"
                 value={bookmarkLabel}
                 onChange={(e) => setBookmarkLabel(e.target.value)}
                 placeholder={`Label (${currentLocation})`}
@@ -394,7 +417,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                     onClick={() => {
                       const chNum = Number(bm.location.split(":")[1]);
                       const idx = data.chapters.findIndex((c) => c.chapter_number === chNum);
-                      if (idx >= 0) setActiveChapterIdx(idx);
+                      if (idx >= 0) showChapter(idx, false);
                     }}
                     className="text-left text-indigo-300 hover:underline"
                   >
@@ -403,7 +426,8 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                   <button
                     type="button"
                     onClick={() => void handleDeleteBookmark(bm.id)}
-                    className="text-slate-500 hover:text-rose-400"
+                      aria-label={`Delete bookmark ${bm.label ?? bm.location}`}
+                    className="text-slate-400 hover:text-rose-400"
                   >
                     ×
                   </button>
@@ -416,6 +440,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
             <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Highlights</h2>
             <form onSubmit={handleAddHighlight} className="mt-2 space-y-2">
               <textarea
+                aria-label="Passage to highlight"
                 rows={2}
                 value={highlightText}
                 onChange={(e) => setHighlightText(e.target.value)}
@@ -424,6 +449,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
               />
               <div className="flex items-center justify-between gap-2">
                 <select
+                  aria-label="Highlight colour"
                   value={highlightColor}
                   onChange={(e) =>
                     setHighlightColor(e.target.value as "amber" | "emerald" | "sky" | "rose")
@@ -451,6 +477,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                     <button
                       type="button"
                       onClick={() => void handleDeleteHighlight(hl.id)}
+                      aria-label={`Delete highlight: ${hl.selected_text.slice(0, 60)}`}
                       className="text-slate-400 hover:text-rose-300"
                     >
                       ×
@@ -469,6 +496,7 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
             </div>
             <form onSubmit={handleAddNote} className="mt-2 space-y-2">
               <textarea
+                aria-label="Private note"
                 rows={3}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
@@ -487,12 +515,13 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                     <button
                       type="button"
                       onClick={() => void handleDeleteNote(n.id)}
-                      className="text-slate-500 hover:text-rose-400"
+                      aria-label={`Delete note: ${n.content.slice(0, 60)}`}
+                      className="text-slate-400 hover:text-rose-400"
                     >
                       ×
                     </button>
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-500">{n.location}</div>
+                  <div className="mt-1 text-[11px] text-slate-400">{n.location}</div>
                 </li>
               ))}
             </ul>
