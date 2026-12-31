@@ -89,7 +89,7 @@ So with 300 titles, Discover shows 20 and gives no hint the rest exist. The most
 | 2.10 | ☐ **Duplicate record merge** — files dedupe by checksum, catalogue records don't dedupe at all | Two librarians, one title, two records, no way to merge | M |
 | 2.11 | ☐ **Collections / reading lists / series** | The standard way libraries group things; also what M7 recommendations would attach to | M |
 | 2.12 | ☐ **Recently viewed / search history** | Cheap wayfinding for a returning reader | S |
-| 2.13 | ☐ **Reproducible seed data** — `backend/scripts/` has only `evaluate_nlp_baselines.py` and `promote_librarian.py` | A fresh clone opens an empty library, so no one — including CI and a reviewer — can see the product working. The sample texts in the screenshots aren't reproducible. | S |
+| 2.13 | ☑ **Reproducible seed data** — `backend/scripts/seed_demo.py` (6 books, 13 chapters, verified rights, 2 accounts, idempotent, `--force` to re-seed) — `backend/scripts/` has only `evaluate_nlp_baselines.py` and `promote_librarian.py` | ~~A fresh clone opens an empty library, so no one — including CI and a reviewer — can see the product working.~~ Fixed: `python scripts/seed_demo.py` after `alembic upgrade head`. | S |
 
 **Note on 1.3's cousin:** `user_preferences` (language, interested subjects, reading goal) is fully writable via `PATCH /users/me`, and **no screen sets it**. M7's cold-start onboarding has nowhere to collect its cold-start input yet. **Size: S.**
 

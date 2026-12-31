@@ -59,8 +59,10 @@
    # Activate venv, then:
    pip install -r requirements.txt
    alembic upgrade head
+   python scripts/seed_demo.py        # optional: 6 sample books + 2 demo accounts
    uvicorn app.main:app --reload --port 8000
    ```
+   Demo accounts after seeding: `librarian@readsphere.app` and `reader@readsphere.app`, password `ReadSphere123`.
 2. Run backend tests:
    ```bash
    cd backend
