@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.security.rbac import UserRole
 from app.services.rights_policy import VerificationStatus
@@ -301,15 +301,19 @@ class HighlightOut(BaseModel):
     created_at: datetime
 
 
+# Trimmed before it is measured, so a note cannot be saved as nothing but spaces.
+NoteText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+
+
 class ReadingNoteCreate(BaseModel):
     edition_id: str
     location: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1, max_length=8000)
+    content: NoteText
     visibility: Literal["private"] = "private"
 
 
 class ReadingNoteUpdate(BaseModel):
-    content: str | None = Field(default=None, min_length=1, max_length=8000)
+    content: NoteText | None = None
     location: str | None = Field(default=None, min_length=1, max_length=255)
 
 
@@ -324,6 +328,23 @@ class ReadingNoteOut(BaseModel):
     visibility: str
     created_at: datetime
     updated_at: datetime
+
+
+class AnnotatedBookOut(BaseModel):
+    edition_id: str
+    book_id: str
+    title: str
+    authors: list[str]
+    edition_label: str | None
+    # Why the book cannot be opened now, when it cannot. The annotations are still the reader's.
+    unavailable_reason: str | None
+
+
+class AnnotationsOut(BaseModel):
+    books: list[AnnotatedBookOut]
+    bookmarks: list[BookmarkOut]
+    highlights: list[HighlightOut]
+    notes: list[ReadingNoteOut]
 
 
 class ReaderResponse(BaseModel):

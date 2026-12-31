@@ -247,6 +247,53 @@ class ReaderMilestone2Tests(unittest.TestCase):
             404,
         )
 
+        # My Annotations gathers everything with its book's name, for its owner alone
+        mine = self.client.get("/api/v1/annotations", headers=reader_a_headers).json()
+        self.assertEqual([b["title"] for b in mine["books"]], ["Foundations of Knowledge Graphs"])
+        self.assertEqual(mine["books"][0]["authors"], ["ReadSphere Editorial"])
+        self.assertEqual(mine["books"][0]["edition_id"], edition_id)
+        self.assertIsNone(mine["books"][0]["unavailable_reason"])
+        self.assertEqual([x["id"] for x in mine["bookmarks"]], [bm_id])
+        self.assertEqual([x["id"] for x in mine["highlights"]], [hl_id])
+        self.assertEqual([x["id"] for x in mine["notes"]], [note_id])
+        self.assertEqual(
+            self.client.get("/api/v1/annotations", headers=reader_b_headers).json(),
+            {"books": [], "bookmarks": [], "highlights": [], "notes": []},
+        )
+        self.assertEqual(self.client.get("/api/v1/annotations").status_code, 401)
+
+        # Notes can be reworded but not blanked
+        edited = self.client.patch(
+            f"/api/v1/notes/{note_id}", headers=reader_a_headers, json={"content": "  Reworded.\n"}
+        )
+        self.assertEqual(edited.json()["content"], "Reworded.")
+        for blank in ("", "  \n "):
+            refused = self.client.patch(
+                f"/api/v1/notes/{note_id}", headers=reader_a_headers, json={"content": blank}
+            )
+            self.assertEqual(refused.status_code, 422, refused.text)
+
+        # A withdrawn book keeps its name, says why it is closed, and leaves the notes editable
+        def set_status(value: str) -> None:
+            changed = self.client.patch(
+                f"/api/v1/books/{book_id}",
+                headers=librarian_headers,
+                json={"publication_status": value},
+            )
+            self.assertEqual(changed.status_code, 200, changed.text)
+
+        set_status("unpublished")
+        closed = self.client.get("/api/v1/annotations", headers=reader_a_headers).json()
+        self.assertEqual(closed["books"][0]["title"], "Foundations of Knowledge Graphs")
+        self.assertIn("unavailable", closed["books"][0]["unavailable_reason"])
+        self.assertEqual(
+            self.client.patch(
+                f"/api/v1/notes/{note_id}", headers=reader_a_headers, json={"content": "Still mine"}
+            ).status_code,
+            200,
+        )
+        set_status("published")
+
         # Reader A can export all M2 personal reading state
         export_res = self.client.get("/api/v1/users/me/export", headers=reader_a_headers)
         self.assertEqual(export_res.status_code, 200)
