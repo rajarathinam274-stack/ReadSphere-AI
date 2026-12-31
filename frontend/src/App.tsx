@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError } from "./api";
+import { api, ApiError, setUnauthorizedHandler } from "./api";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
 import { MyLibrary } from "./library/MyLibrary";
 import { NlpInsightsPanel } from "./NlpInsightsPanel";
@@ -7,6 +7,9 @@ import { ReaderView } from "./ReaderView";
 import type { Book, ReadingProgress, User } from "./types";
 
 type ViewTab = "discover" | "library" | "reader" | "librarian" | "profile" | "auth";
+
+/** The catalogue API defaults to 20 per page; Discover asks for a page at a time instead of stopping there. */
+const PAGE_SIZE = 20;
 
 export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("readsphere_token"));
@@ -19,13 +22,17 @@ export function App() {
   const [readerCameFrom, setReaderCameFrom] = useState<"discover" | "library">("discover");
 
   const [books, setBooks] = useState<Book[]>([]);
+  const [booksTotal, setBooksTotal] = useState(0);
   const [booksLoading, setBooksLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [booksError, setBooksError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [progressList, setProgressList] = useState<ReadingProgress[]>([]);
 
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
@@ -67,19 +74,67 @@ export function App() {
     }
   }, []);
 
+  // One place ends the session, so an expired token surfaces as "sign in again" instead of a failed save.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      localStorage.removeItem("readsphere_token");
+      setToken(null);
+      setUser(null);
+      setProgressList([]);
+      setActiveEditionId(null);
+      setDeleteConfirm("");
+      setBooks([]);
+      setBooksTotal(0);
+      setTab("auth");
+      setErrorMessage(
+        "Your session expired. Sign in again to keep reading — nothing you had already saved is lost."
+      );
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
   const loadBooks = useCallback(async () => {
     setBooksLoading(true);
     setBooksError(null);
     try {
       const includeUnpublished = user?.role === "librarian" || user?.role === "admin";
-      const data = await api.listBooks({ q: searchQuery, include_unpublished: includeUnpublished }, token);
+      const data = await api.listBooks(
+        { q: searchQuery, include_unpublished: includeUnpublished, limit: PAGE_SIZE, offset: 0 },
+        token
+      );
       setBooks(data.items);
+      setBooksTotal(data.total);
     } catch (err) {
       setBooksError(err instanceof ApiError ? err.message : "Could not load catalogue.");
     } finally {
       setBooksLoading(false);
     }
   }, [searchQuery, token, user?.role]);
+
+  // The server counts the whole catalogue; without this, a library of 300 titles looked like one of 20.
+  const loadMoreBooks = useCallback(async () => {
+    if (loadingMore || books.length >= booksTotal) return;
+    setLoadingMore(true);
+    setBooksError(null);
+    try {
+      const includeUnpublished = user?.role === "librarian" || user?.role === "admin";
+      const data = await api.listBooks(
+        {
+          q: searchQuery,
+          include_unpublished: includeUnpublished,
+          limit: PAGE_SIZE,
+          offset: books.length
+        },
+        token
+      );
+      setBooks((loaded) => [...loaded, ...data.items]);
+      setBooksTotal(data.total);
+    } catch (err) {
+      setBooksError(err instanceof ApiError ? err.message : "Could not load more books.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [books.length, booksTotal, loadingMore, searchQuery, token, user?.role]);
 
   useEffect(() => {
     void loadUser(token);
@@ -182,6 +237,28 @@ export function App() {
       setErrorMessage(`${detail}${editionId ? ` An empty edition was created (${editionId}); contact an administrator before retrying.` : ""}`);
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function handleDeleteAccount() {
+    if (!token || deleteConfirm !== "DELETE" || deletingAccount) return;
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setDeletingAccount(true);
+    try {
+      await api.deleteMe(token);
+      localStorage.removeItem("readsphere_token");
+      setToken(null);
+      setUser(null);
+      setProgressList([]);
+      setSelectedBook(null);
+      setDeleteConfirm("");
+      setTab("discover");
+      setStatusMessage("Your account and personal data have been deleted.");
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "Could not delete the account.");
+    } finally {
+      setDeletingAccount(false);
     }
   }
 
@@ -437,6 +514,26 @@ export function App() {
               ))}
             </div>
 
+            {books.length > 0 && (
+              <div className="mt-6 flex flex-col items-center gap-2">
+                <p className="text-xs text-slate-400" role="status">
+                  Showing {books.length} of {booksTotal} {booksTotal === 1 ? "book" : "books"}
+                </p>
+                {books.length < booksTotal && (
+                  <button
+                    type="button"
+                    onClick={() => void loadMoreBooks()}
+                    disabled={loadingMore}
+                    className="min-h-11 rounded bg-slate-800 px-4 text-sm hover:bg-slate-700 disabled:cursor-not-allowed disabled:text-slate-500"
+                  >
+                    {loadingMore
+                      ? "Loading more..."
+                      : `Load ${Math.min(PAGE_SIZE, booksTotal - books.length)} more`}
+                  </button>
+                )}
+              </div>
+            )}
+
             {selectedBook && (
               <div id="book-details" className="mt-6 rounded-lg border border-indigo-800 bg-slate-900 p-5">
                 <div className="flex items-start justify-between">
@@ -685,10 +782,51 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void handleExportProfile()}
-                className="rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
+                className="min-h-11 rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
               >
                 Export My Data (JSON)
               </button>
+            </div>
+
+            <div className="mt-8 rounded border border-rose-900 bg-rose-950/30 p-4">
+              <h2 className="text-sm font-semibold text-rose-200">Delete my account</h2>
+              <p className="mt-1 text-xs text-rose-100/80">
+                This removes your profile, reading progress, bookmarks, highlights and notes immediately, and
+                cannot be undone. Audit entries of your actions are kept with your account id, and catalogue or
+                rights records you created stay with the library.{" "}
+                <button
+                  type="button"
+                  onClick={() => void handleExportProfile()}
+                  className="underline underline-offset-2 hover:text-rose-50"
+                >
+                  Export your data
+                </button>{" "}
+                first if you want a copy.
+              </p>
+              <label className="mt-3 block text-xs text-rose-100/80" htmlFor="delete-account-confirm">
+                Type <span className="font-mono font-semibold text-rose-200">DELETE</span> to confirm
+              </label>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <input
+                  id="delete-account-confirm"
+                  value={deleteConfirm}
+                  onChange={(e) => setDeleteConfirm(e.target.value)}
+                  autoComplete="off"
+                  aria-describedby="delete-account-hint"
+                  className="min-h-11 flex-1 rounded border border-rose-800 bg-slate-950 px-3 text-sm text-slate-100"
+                />
+                <button
+                  type="button"
+                  disabled={deleteConfirm !== "DELETE" || deletingAccount}
+                  onClick={() => void handleDeleteAccount()}
+                  className="min-h-11 rounded bg-rose-700 px-4 text-sm font-medium text-white hover:bg-rose-600 disabled:cursor-not-allowed disabled:bg-rose-950 disabled:text-rose-300/50"
+                >
+                  {deletingAccount ? "Deleting..." : "Delete account"}
+                </button>
+              </div>
+              <p id="delete-account-hint" className="mt-2 text-xs text-rose-100/60">
+                The button stays disabled until the word above is typed exactly.
+              </p>
             </div>
           </section>
         )}

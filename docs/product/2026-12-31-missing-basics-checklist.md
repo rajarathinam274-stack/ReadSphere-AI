@@ -38,17 +38,23 @@ These are usually the things projects *forget*, and they're here:
 
 **Also:** there is no email infrastructure at all — no SMTP in `.env.example`, no mailer module. All three above need it. **Size: M** (a `password_reset_tokens` table + 2 endpoints + one mailer + 2 screens).
 
-### 1.2 The app logs everyone out silently after 60 minutes
+### 1.2 ~~The app logs everyone out silently after 60 minutes~~ — **FIXED 2026-12-31**
+
+> Fixed: a 401 on any token-bearing request now calls one handler in `api.ts` (`setUnauthorizedHandler`) which ends the session, clears the saved token, and lands on sign-in with *"Your session expired. Sign in again to keep reading — nothing you had already saved is lost."* The remaining work below is the httpOnly-cookie/refresh half, which is a design change rather than a bug fix.
 Tokens live 60 minutes (`security/tokens.py:29`), there is **no refresh token**, and the JWT is stored in `localStorage` (`App.tsx:12`). A 401 clears the token — but only on the *next profile load*, not on a failed read/save. So a reader 61 minutes into a chapter gets `Request failed (401)` on "Save highlight", with no prompt, and loses the annotation.
 
 Three parts to the fix: httpOnly cookie session (or a refresh flow), a single 401 interceptor in `api.ts` that routes to sign-in and preserves the intended action, and a "session expired — sign in to keep reading" banner. **Size: M.**
 
-### 1.3 "Delete my account" is implemented and unreachable
+### 1.3 ~~"Delete my account" is implemented and unreachable~~ — **FIXED 2026-12-31**
+
+> Fixed: Profile now has a danger zone that calls `api.deleteMe`, with a typed `DELETE` confirmation, a disabled button until then, an inline "export first" link, and a plain-language note on what is removed and what is retained for audit. Verified end-to-end: `DELETE /users/me` → 204, the token stops working, the user row is gone.
 `DELETE /users/me` exists, is tested, and `api.deleteMe` is defined at `api.ts:80` — **nothing in the UI calls it.** The Profile screen (`App.tsx`, `tab === "profile"`) shows name/email/role and one button: *Export My Data*. Meanwhile the docs promise delete.
 
 For an app that stores reading history, highlights and notes — and especially under India's DPDP Act 2023, where erasure on request is the point — a privacy control that only exports is a compliance hole, not a missing nicety. **Size: S** (button + confirm dialog + typed-confirmation).
 
-### 1.4 Discover silently truncates the library at 20 books
+### 1.4 ~~Discover silently truncates the library at 20 books~~ — **FIXED 2026-12-31**
+
+> Fixed: Discover requests `limit=20&offset=0`, tracks `total`, and shows *"Showing 20 of 25 books"* with a **Load more** button (disabled while loading). Verified against a 25-book catalogue: page 1 = 20, page 2 = 5, no overlap, page sizes sum to `total`.
 `GET /books` paginates properly — `limit` default **20**, max 100 (`api/v1/books.py:62-63`). `MyLibrary` loops through pages correctly (`MyLibrary.tsx:36-41`). **Discover does not**: `loadBooks()` calls `api.listBooks({ q, include_unpublished })` and renders `data.items` with no `limit`, no offset, no "load more".
 
 So with 300 titles, Discover shows 20 and gives no hint the rest exist. The most likely first reaction from a librarian evaluating this: *"it only has 20 books."* **Size: S.**
@@ -143,12 +149,12 @@ So with 300 titles, Discover shows 20 and gives no hint the rest exist. The most
 
 | Order | Item | Why first | Size |
 |---|---|---|---|
-| 1 | §1.3 Delete-account button + confirm | Legal exposure, 2 hours, API already done | S |
-| 2 | §1.4 Discover pagination | Makes the library look as big as it is | S |
+| 1 | ~~§1.3 Delete-account button + confirm~~ ✅ done | Legal exposure, 2 hours, API already done | S |
+| 2 | ~~§1.4 Discover pagination~~ ✅ done | Makes the library look as big as it is | S |
 | 3 | §2.4 "My annotations" screen | Turns write-only highlights into a reason to come back | S |
 | 4 | §1.5 Error boundary + 500 handler with trace id | Every future bug becomes diagnosable | S |
 | 5 | §1.1 Password reset (+ minimal mailer) | Removes the "locked out forever" class | M |
-| 6 | §1.2 Session expiry handling | Stops silent data loss mid-reading | M |
+| 6 | ~~§1.2 Session expiry handling~~ ✅ done (cookie/refresh half remains) | Stops silent data loss mid-reading | M |
 | 7 | §1.7 Security headers + favicon/meta | Cheap credibility | S |
 | 8 | §2.13 Seed script | Gives you a demo, a CI fixture and a screenshot source | S |
 | 9 | §5.1 Backup/restore runbook | One afternoon; prevents the unrecoverable | S |
