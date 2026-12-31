@@ -27,6 +27,7 @@ frontend/.vite/
 *.sqlite
 *.sqlite3
 data/
+!.claude/skills/**/data/
 storage/
 uploads/
 mlruns/
