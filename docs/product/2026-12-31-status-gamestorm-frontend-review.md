@@ -239,3 +239,58 @@ Reason: the shelf is the only part of this product that is *not* interchangeable
 3. **Is the shelf metaphor the product, or an easter egg?** If it's the product, I unify everything onto paper/walnut (direction B). If it's a delight reserved for My Library, I keep slate and just fix its craft — but then the two worlds stay split on purpose, and I'd want that written down so it stops reading like an accident.
 
 Answer those three and I'll write the plan for the chosen direction, then build it.
+
+---
+
+## Appendix — verification log (2026-12-31)
+
+Exact commands run in this checkout, and what they printed. Re-run any of them; nothing here depends on my environment.
+
+```bash
+# 1. Backend: dependencies, tests, lint
+cd backend && python3 -m venv .venv && .venv/bin/pip install -q -r requirements.txt
+.venv/bin/python -m pytest -q          # → 31 passed, 1 warning in 10.26s
+.venv/bin/ruff check .                 # → Found 24 errors. [*] 5 fixable with `--fix`.
+.venv/bin/python -m pytest --collect-only -q   # → 31 tests collected in 0.04s
+
+# 2. Frontend: build budget
+cd frontend && npm install && npm run build
+# → ✓ 42 modules transformed.
+# → dist/index.html                    0.48 kB │ gzip:  0.33 kB
+# → dist/assets/index-*.css           32.52 kB │ gzip:  7.84 kB
+# → dist/assets/index-*.js           224.38 kB │ gzip: 69.90 kB
+# → ✓ built in 1.80s
+
+# 3. Surface area
+grep -rn "@router\.\(get\|post\|patch\|put\|delete\)" backend/app/api/v1 | wc -l   # → 50
+grep -c "__tablename__" backend/app/models/entities.py                            # → 22
+git log --oneline | wc -l                                                         # → 1
+du -sh .claude docs frontend/src backend   # → 7.0M · 4.8M · 361K · 453K
+
+# 4. Milestone truth: M5 has no code
+grep -rin "pgvector|embedding|semantic|rerank|neo4j|rag" backend/app --include=*.py
+# → only allow_storage / PrivateObjectStorage hits. No embeddings, no pgvector, no Neo4j, no RAG.
+
+# 5. Accessibility sweep over frontend/src
+grep -rn "focus-visible\|focus:ring\|focus:outline" --include=*.tsx .        # → 0
+grep -rn "skip" --include=*.tsx .                                          # → 0
+grep -rn "aria-live\|role=\"status\"\|role=\"alert\"" --include=*.tsx .    # → 2
+grep -rn "prefers-reduced-motion" .                                        # → 2
+
+# 6. Screenshots are orphaned
+grep -rn "screenshots/" README.md docs/*.md                                # → no matches
+```
+
+**Mockup integrity** (`docs/product/mockups/library-directions.html`, served with `python3 -m http.server`):
+
+| Check | Result |
+|---|---|
+| Document | 714 lines / 43 kB, single file, no build step, no external hosts |
+| HTML nesting | 0 unclosed tags, 0 mismatched tags (`html.parser` walk) |
+| CSS | 184 `{` / 184 `}` — balanced |
+| Tabs ↔ panels | 4 `data-target` ⇄ 4 `id` (`today`, `a`, `b`, `c`) — aligned |
+| Fonts | `literata.woff2`, `sorts-mill-goudy.woff2`, `league-gothic.woff2` all HTTP 200 via relative paths |
+
+**One caveat I can't verify myself:** there is no browser in this sandbox, so the mockup was checked structurally (nesting, CSS balance, asset resolution, tab wiring) rather than pixel-by-pixel. If anything looks off when you click through, tell me which panel and I'll fix it directly.
+
+**Corrections made after checking:** removed an invalid duplicate `color` declaration in `.shelfrail h6`; restored `frontend/package-lock.json` after `npm install` rewrote it, so the branch diff contains only the two new docs files.
