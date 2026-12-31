@@ -78,7 +78,7 @@ def list_books(
     if language:
         stmt = stmt.where(Book.language == language.strip().lower())
 
-    rows = db.scalars(stmt.order_by(Book.created_at.desc())).all()
+    rows = db.scalars(stmt.order_by(Book.created_at.desc(), Book.id)).all()
     if subject:
         target = subject.strip().lower()
         rows = [b for b in rows if any(target in s.lower() for s in (b.subjects or []))]

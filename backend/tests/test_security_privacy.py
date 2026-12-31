@@ -6,6 +6,7 @@ import importlib.util
 import os
 import tempfile
 import unittest
+from datetime import UTC, datetime
 
 HAS_FASTAPI_STACK = all(
     importlib.util.find_spec(pkg) is not None
@@ -83,6 +84,11 @@ class SecurityPrivacyApiTests(unittest.TestCase):
         cls.engine.dispose()
         dispose_engine()
         cls._tmpdir.cleanup()
+
+    def setUp(self) -> None:
+        from app.core.rate_limit import _auth_limiter
+
+        _auth_limiter._hits.clear()  # these tests sign up more people than one minute allows
 
     def _register_login(
         self, email: str, name: str, role: str = "reader"
@@ -239,6 +245,43 @@ class SecurityPrivacyApiTests(unittest.TestCase):
         with Session(self.engine) as db:
             self.assertEqual(db.query(Bookmark).filter_by(user_id=user_id).count(), 0)
             self.assertEqual(db.query(ReadingProgress).filter_by(user_id=user_id).count(), 0)
+
+    def test_last_admin_cannot_delete_their_account(self) -> None:
+        from sqlalchemy.orm import Session
+
+        from app.models.entities import User
+
+        with Session(self.engine) as db:
+            db.query(User).filter_by(role="admin").update({"role": "reader"})
+            db.commit()
+        _, only = self._register_login("sec_only@example.org", "Only Admin", role="admin")
+        blocked = self.client.delete("/api/v1/users/me", headers=only)
+        self.assertEqual(blocked.status_code, 409, blocked.text)
+        self.assertEqual(self.client.get("/api/v1/users/me", headers=only).status_code, 200)
+
+        self._register_login("sec_second@example.org", "Second Admin", role="admin")
+        self.assertEqual(self.client.delete("/api/v1/users/me", headers=only).status_code, 204)
+
+    def test_catalogue_pages_neither_repeat_nor_skip_books_added_together(self) -> None:
+        from sqlalchemy.orm import Session
+
+        from app.models.entities import Book
+
+        _, lib = self._register_login("sec_pages@example.org", "Pages", role="librarian")
+        with Session(self.engine) as db:
+            moment = datetime(2020, 1, 1, tzinfo=UTC)
+            for n in range(9):
+                db.add(Book(title=f"Paged {n}", publication_status="published", created_at=moment))
+            db.commit()
+        seen = []
+        for offset in range(0, 9, 2):
+            page = self.client.get(
+                "/api/v1/books", params={"q": "Paged", "limit": 2, "offset": offset}, headers=lib
+            ).json()
+            self.assertEqual(page["total"], 9)
+            seen += [book["id"] for book in page["items"]]
+        self.assertEqual(len(seen), 9)
+        self.assertEqual(seen, sorted(seen))
 
     def test_cannot_demote_last_admin(self) -> None:
         admin1_id, admin1 = self._register_login(
