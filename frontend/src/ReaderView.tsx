@@ -1,7 +1,9 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { NoteEditor, editButtonId, useNoteDrafts } from "./annotations/NoteEditor";
 import { Notices } from "./Notices";
 import { Link, entryState, lastMovement, navigate, paths } from "./router";
+import { HIGHLIGHT_STYLES } from "./reader/colours";
 import { type HighlightColour, ReadingText } from "./reader/ReadingText";
 import { type Passage, chapterIn, placeName } from "./reader/passages";
 import { TypeControls, useTypeSettings } from "./reader/typeSettings";
@@ -15,13 +17,6 @@ interface ReaderViewProps {
   back: { href: string; label: string };
   onTitle: (title: string) => void;
 }
-
-const HIGHLIGHT_STYLES: Record<string, string> = {
-  amber: "border-amber-600/60 bg-amber-950/40 text-amber-100",
-  emerald: "border-emerald-600/60 bg-emerald-950/40 text-emerald-100",
-  sky: "border-sky-600/60 bg-sky-950/40 text-sky-100",
-  rose: "border-rose-600/60 bg-rose-950/40 text-rose-100"
-};
 
 const KEYS = [
   ["← →", "Previous or next chapter"],
@@ -45,6 +40,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
 
   const [bookmarkLabel, setBookmarkLabel] = useState("");
   const [noteContent, setNoteContent] = useState("");
+  const { drafts, startDraft, changeDraft, endDraft } = useNoteDrafts();
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
   const { settings, change, style } = useTypeSettings();
@@ -65,6 +61,8 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
     try {
       const res = await api.openReader(token, editionId);
       setData(res);
+      const wanted = res.highlights.find((h) => h.id === entryState().highlight);
+      if (wanted && res.chapters.some((c) => c.chapter_number === chapterIn(wanted.location))) setSought(wanted);
     } catch (err) {
       setUnavailableReason(
         err instanceof ApiError ? err.message : "This edition is currently unavailable."
@@ -193,9 +191,13 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
   }
 
   async function handleDeleteBookmark(id: string) {
-    if (!data) return;
-    await api.deleteBookmark(token, id);
-    setData({ ...data, bookmarks: data.bookmarks.filter((b) => b.id !== id) });
+    setActionError(null);
+    try {
+      await api.deleteBookmark(token, id);
+      setData((now) => now && { ...now, bookmarks: now.bookmarks.filter((b) => b.id !== id) });
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Could not delete the bookmark.");
+    }
   }
 
   async function handleHighlight(passage: Passage, color: HighlightColour, old?: Highlight) {
@@ -248,9 +250,18 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
   }
 
   async function handleDeleteNote(id: string) {
-    if (!data) return;
-    await api.deleteNote(token, id);
-    setData({ ...data, notes: data.notes.filter((n) => n.id !== id) });
+    setActionError(null);
+    try {
+      await api.deleteNote(token, id);
+      setData((now) => now && { ...now, notes: now.notes.filter((n) => n.id !== id) });
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Could not delete the note.");
+    }
+  }
+
+  async function handleEditNote(id: string, content: string) {
+    const saved = await api.updateNote(token, id, { content });
+    setData((now) => now && { ...now, notes: now.notes.map((n) => (n.id === id ? saved : n)) });
   }
 
   if (loading) {
@@ -486,7 +497,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                     type="button"
                     onClick={() => void handleDeleteBookmark(bm.id)}
                     aria-label={`Delete bookmark ${bm.label ?? placeName(bm.location)}`}
-                    className="text-slate-400 hover:text-rose-400"
+                    className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-slate-400 hover:text-rose-400"
                   >
                     ×
                   </button>
@@ -516,7 +527,7 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
                         )
                       }
                       aria-label={`Delete highlight: ${hl.selected_text.slice(0, 60)}`}
-                      className="text-slate-400 hover:text-rose-300"
+                      className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-slate-400 hover:text-rose-300"
                     >
                       ×
                     </button>
@@ -548,22 +559,48 @@ export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderV
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.notes.map((n) => (
                 <li key={n.id} className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-slate-200">{n.content}</p>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteNote(n.id)}
-                      aria-label={`Delete note: ${n.content.slice(0, 60)}`}
-                      className="text-slate-400 hover:text-rose-400"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-400">{placeName(n.location)}</div>
+                  {drafts[n.id] !== undefined ? (
+                    <NoteEditor
+                      note={n}
+                      draft={drafts[n.id]}
+                      onChange={(text) => changeDraft(n.id, text)}
+                      onSave={(text) => handleEditNote(n.id, text)}
+                      onClose={() => endDraft(n.id)}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 whitespace-pre-line break-words text-slate-200">{n.content}</p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteNote(n.id)}
+                          aria-label={`Delete note: ${n.content.slice(0, 60)}`}
+                          className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-slate-400 hover:text-rose-400"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400">
+                        {placeName(n.location)}
+                        <button
+                          id={editButtonId(n.id)}
+                          type="button"
+                          onClick={() => startDraft(n)}
+                          aria-label={`Edit note: ${n.content.slice(0, 60)}`}
+                          className="-mx-2 px-2 py-1 text-xs text-indigo-300 hover:underline"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
+          <Link href={paths.annotations()} className="inline-block py-2 text-sm text-indigo-300 hover:underline">
+            Annotations from all my books
+          </Link>
         </aside>
       </div>
     </div>

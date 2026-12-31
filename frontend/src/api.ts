@@ -1,6 +1,7 @@
 import type {
   Book,
   BookListResponse,
+  Annotations,
   Bookmark,
   Chapter,
   ContentRights,
@@ -220,6 +221,8 @@ export const api = {
       { method: "PUT", body: JSON.stringify(payload) },
       token
     ),
+
+  listAnnotations: (token: string) => request<Annotations>("/annotations", {}, token),
 
   createBookmark: (
     token: string,
