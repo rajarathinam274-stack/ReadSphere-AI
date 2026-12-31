@@ -263,3 +263,15 @@ def test_covers_are_passed_on_once_and_only_if_pictures(client, upstream):
     assert client.get(url.format(5)).status_code == 404
     assert client.get(url.format(6)).status_code == 404
     assert client.get(url.format(0)).status_code == 422
+
+
+def test_subjects_are_not_repeated():
+    given = [
+        "Dune (Imaginary place)", "Fiction", "Fiction, science fiction, general",
+        "Dune (imaginary place), fiction", "New York Times reviewed", "Science fiction",
+        "Science-fiction", "fiction", "அறிவியல் புனைவு",
+    ]  # fmt: skip
+    assert open_library._subjects(given) == [
+        "Dune (Imaginary place)", "Fiction", "New York Times reviewed", "Science fiction",
+        "அறிவியல் புனைவு",
+    ]  # fmt: skip
