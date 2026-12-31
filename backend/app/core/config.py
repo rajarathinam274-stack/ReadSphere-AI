@@ -24,6 +24,7 @@ class Settings:
     storage_root: str
     max_upload_bytes: int
     redis_url: str
+    open_library_user_agent: str
     ingestion_chunk_target_chars: int
     ingestion_chunk_overlap_chars: int
 
@@ -75,6 +76,7 @@ def get_settings() -> Settings:
         storage_root=os.getenv("STORAGE_ROOT", "./storage/private_books"),
         max_upload_bytes=int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))),
         redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+        open_library_user_agent=os.getenv("OPEN_LIBRARY_USER_AGENT") or "digital-library/0.1",
         ingestion_chunk_target_chars=int(os.getenv("INGESTION_CHUNK_TARGET_CHARS", "1200")),
         ingestion_chunk_overlap_chars=int(os.getenv("INGESTION_CHUNK_OVERLAP_CHARS", "150")),
     )
