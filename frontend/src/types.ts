@@ -113,6 +113,23 @@ export interface ReadingNote {
   updated_at: string;
 }
 
+export interface AnnotatedBook {
+  edition_id: string;
+  book_id: string;
+  title: string;
+  authors: string[];
+  edition_label: string | null;
+  /** Why the book cannot be opened now, when it cannot. */
+  unavailable_reason: string | null;
+}
+
+export interface Annotations {
+  books: AnnotatedBook[];
+  bookmarks: Bookmark[];
+  highlights: Highlight[];
+  notes: ReadingNote[];
+}
+
 export interface ReaderPayload {
   book_id: string;
   book_title: string;

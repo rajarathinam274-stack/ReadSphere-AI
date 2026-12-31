@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, listAllBooks, onSessionEnd } from "./api";
 import { BookDetails } from "./BookDetails";
+import { MyAnnotations, type KeptAnnotations } from "./annotations/MyAnnotations";
 import { DeleteAccount } from "./DeleteAccount";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
 import { MyLibrary } from "./library/MyLibrary";
@@ -15,6 +16,7 @@ const PAGE = 24; // fills rows of two and of three
 const PAGE_TITLES: Partial<Record<Route["page"], string>> = {
   discover: "Discover",
   library: "My Library",
+  annotations: "My Annotations",
   librarian: "Librarian",
   profile: "Profile",
   "sign-in": "Sign in",
@@ -29,6 +31,8 @@ export function App() {
   const [accountError, setAccountError] = useState(false);
   /** Set while a reader whose session ended is being asked to sign in again. */
   const [signInAgain, setSignInAgain] = useState<{ answer: (token: string | null) => void } | null>(null);
+  /** What My Annotations was showing, so that coming back to it finds it as it was. */
+  const keptAnnotations = useRef<KeptAnnotations | null>(null);
   const [renewals, setRenewals] = useState(0);
   const route = useRoute();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -184,8 +188,7 @@ export function App() {
     await Promise.all([loadBooks(), loadAllBooks()]);
   };
 
-  const isPrivate =
-    route.page === "library" || route.page === "reader" || route.page === "librarian" || route.page === "profile";
+  const isPrivate = ["library", "annotations", "reader", "librarian", "profile"].includes(route.page);
   // A private address opened while signed out asks for sign-in there, then carries on to the page.
   const page = isPrivate && !token ? "sign-in" : route.page;
 
@@ -266,6 +269,7 @@ export function App() {
 
   function leaveAccount(farewell: string | null = null) {
     localStorage.removeItem("readsphere_token");
+    keptAnnotations.current = null;
     setToken(null);
     setUser(null);
     setStatusMessage(farewell);
@@ -370,8 +374,8 @@ export function App() {
     menuButtonRef.current?.focus();
   }
 
-  // Below 880px the full navigation no longer fits beside the brand, so signed-in users get a menu.
-  const navItemSize = "min-h-11 px-3 py-1.5 min-[880px]:min-h-0";
+  // Below 1024px the full navigation no longer fits beside the brand, so signed-in users get a menu.
+  const navItemSize = "min-h-11 px-3 py-1.5 min-[1024px]:min-h-0";
   const navLinkClass = (target: Route["page"]) =>
     `flex items-center rounded ${navItemSize} ${route.page === target ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`;
 
@@ -407,12 +411,12 @@ export function App() {
           if (e.key === "Escape") closeMenu();
         }}
       >
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-1.5 gap-y-3 px-4 py-3 min-[880px]:flex-nowrap min-[880px]:gap-0 min-[880px]:py-4">
-          <div className="flex flex-1 flex-wrap items-center gap-x-2 min-[880px]:block min-[880px]:flex-initial">
-            <span className="whitespace-nowrap text-lg font-semibold tracking-tight text-indigo-400 min-[880px]:whitespace-normal">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-1.5 gap-y-3 px-4 py-3 min-[1024px]:flex-nowrap min-[1024px]:gap-0 min-[1024px]:py-4">
+          <div className="flex flex-1 flex-wrap items-center gap-x-2 min-[1024px]:block min-[1024px]:flex-initial">
+            <span className="whitespace-nowrap text-lg font-semibold tracking-tight text-indigo-400 min-[1024px]:whitespace-normal">
               ReadSphere AI
             </span>
-            <span className="whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300 min-[880px]:ml-2 min-[880px]:whitespace-normal">
+            <span className="whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300 min-[1024px]:ml-2 min-[1024px]:whitespace-normal">
               Digital Library v1
             </span>
           </div>
@@ -423,7 +427,7 @@ export function App() {
               aria-expanded={menuOpen}
               aria-controls="primary-nav"
               onClick={() => setMenuOpen((open) => !open)}
-              className={`min-h-11 rounded border border-slate-700 px-3 text-sm text-slate-300 hover:bg-slate-800 min-[880px]:hidden ${menuOpen ? "bg-slate-800" : ""}`}
+              className={`min-h-11 rounded border border-slate-700 px-3 text-sm text-slate-300 hover:bg-slate-800 min-[1024px]:hidden ${menuOpen ? "bg-slate-800" : ""}`}
             >
               Menu
             </button>
@@ -431,12 +435,13 @@ export function App() {
           <nav
             id="primary-nav"
             aria-label="Primary"
-            className={`gap-2 text-sm min-[880px]:flex min-[880px]:w-auto min-[880px]:flex-row min-[880px]:flex-wrap min-[880px]:items-center ${
+            className={`gap-2 text-sm min-[1024px]:flex min-[1024px]:w-auto min-[1024px]:flex-row min-[1024px]:flex-wrap min-[1024px]:items-center ${
               user ? `w-full flex-col ${menuOpen ? "flex" : "hidden"}` : "flex items-center"
             }`}
           >
             {navLink("discover", paths.discover(), "Discover")}
             {user && navLink("library", paths.library(), "My Library")}
+            {user && navLink("annotations", paths.annotations(), "My Annotations")}
             {isLibrarianOrAdmin && navLink("librarian", paths.librarian, "Librarian")}
             {user ? (
               <>
@@ -447,7 +452,7 @@ export function App() {
                     closeMenu();
                     void handleLogout();
                   }}
-                  className={`rounded border border-slate-700 text-left text-slate-300 hover:bg-slate-800 min-[880px]:text-center ${navItemSize}`}
+                  className={`rounded border border-slate-700 text-left text-slate-300 hover:bg-slate-800 min-[1024px]:text-center ${navItemSize}`}
                 >
                   Sign out
                 </button>
@@ -624,6 +629,10 @@ export function App() {
           <MyLibrary token={token} readerName={user.display_name} progress={progressList} openKey={route.openKey} />
         )}
 
+        {route.page === "annotations" && user && token && (
+          <MyAnnotations token={token} show={route.show} addressQuery={route.query} kept={keptAnnotations} />
+        )}
+
         {route.page === "reader" && token && (
           <ReaderView
             key={route.editionId}
@@ -633,7 +642,9 @@ export function App() {
             back={
               entryState().from === "library"
                 ? { href: paths.library(), label: "Back to My Library" }
-                : { href: paths.discover(searchQuery), label: "Back to Catalogue" }
+                : entryState().from === "annotations"
+                  ? { href: keptAnnotations.current?.address ?? paths.annotations(), label: "Back to My Annotations" }
+                  : { href: paths.discover(searchQuery), label: "Back to Catalogue" }
             }
             onTitle={reportTitle}
           />

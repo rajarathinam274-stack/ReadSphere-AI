@@ -1,10 +1,15 @@
 import { type AnchorHTMLAttributes, type MouseEvent, useMemo, useSyncExternalStore } from "react";
 
+/** Kinds of annotation, as they are named in addresses. */
+export const ANNOTATION_KINDS = ["highlights", "notes", "bookmarks"] as const;
+export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
+
 /** Every address the app answers to. */
 export type Route =
   | { page: "discover"; query: string }
   | { page: "book"; bookId: string }
   | { page: "library"; openKey: string | null }
+  | { page: "annotations"; show: AnnotationKind | null; query: string }
   | { page: "reader"; editionId: string; chapter: number | null }
   | { page: "librarian" }
   | { page: "profile" }
@@ -19,6 +24,12 @@ export const paths = {
   library: (openKey?: string) => (openKey ? `/library/${part(openKey)}` : "/library"),
   reader: (editionId: string, chapter?: number | null) =>
     `/read/${part(editionId)}${chapter ? `/chapter/${chapter}` : ""}`,
+  annotations: (show: AnnotationKind | null = null, query = "") => {
+    const search = new URLSearchParams();
+    if (show) search.set("show", show);
+    if (query.trim()) search.set("q", query.trim());
+    return `/annotations${search.size ? `?${search}` : ""}`;
+  },
   librarian: "/librarian",
   profile: "/profile",
   signIn: "/sign-in"
@@ -35,6 +46,11 @@ export function parseRoute(pathname: string, search: string): Route {
   if (!head) return { page: "discover", query: new URLSearchParams(search).get("q") ?? "" };
   if (head === "books" && parts.length === 2) return { page: "book", bookId: id };
   if (head === "library" && parts.length <= 2) return { page: "library", openKey: id ?? null };
+  if (head === "annotations" && parts.length === 1) {
+    const asked = new URLSearchParams(search);
+    const show = ANNOTATION_KINDS.find((kind) => kind === asked.get("show")) ?? null;
+    return { page: "annotations", show, query: asked.get("q") ?? "" };
+  }
   if (head === "read" && parts.length === 2) return { page: "reader", editionId: id, chapter: null };
   if (head === "read" && parts.length === 4 && word === "chapter" && /^\d{1,6}$/.test(number)) {
     return { page: "reader", editionId: id, chapter: Number(number) };
@@ -46,7 +62,9 @@ export function parseRoute(pathname: string, search: string): Route {
 /** Facts about one history entry that do not belong in an address someone might share. */
 export interface EntryState {
   /** Where the reader was opened from, for its way back. */
-  from?: "library";
+  from?: "library" | "annotations";
+  /** A highlight to go to once its chapter is open. */
+  highlight?: string;
   /** The chapter was chosen inside the app, so it becomes the saved place. A followed link never sets this. */
   saveChapter?: boolean;
   /** The rack is one step back, so putting a book away can step back to it. */
