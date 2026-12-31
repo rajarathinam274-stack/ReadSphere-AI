@@ -360,7 +360,7 @@ export function App() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search title or description..."
                   aria-label="Search catalogue"
-                  className="rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500"
+                  className="min-w-0 rounded border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder-slate-500"
                 />
                 <button
                   type="button"
