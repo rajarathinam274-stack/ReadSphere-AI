@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
@@ -21,6 +21,7 @@ from app.models.entities import (
     UserPreferences,
 )
 from app.schemas import UserOut, UserUpdateRequest
+from app.services.accounts import is_last_admin
 from app.services.audit import record_audit_event
 
 router = APIRouter(prefix="/users", tags=["users"])
@@ -177,6 +178,12 @@ def delete_me(
     enabled in app.database.session). The audit entry keeps the acting user id
     for accountability before the row is deleted.
     """
+    if is_last_admin(db, auth.user):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You are the only administrator. Give someone else that role first.",
+        )
+
     user_id = auth.user.id
     db.execute(delete(RevokedToken).where(RevokedToken.user_id == user_id))
     record_audit_event(

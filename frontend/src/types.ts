@@ -113,6 +113,23 @@ export interface ReadingNote {
   updated_at: string;
 }
 
+export interface AnnotatedBook {
+  edition_id: string;
+  book_id: string;
+  title: string;
+  authors: string[];
+  edition_label: string | null;
+  /** Why the book cannot be opened now, when it cannot. */
+  unavailable_reason: string | null;
+}
+
+export interface Annotations {
+  books: AnnotatedBook[];
+  bookmarks: Bookmark[];
+  highlights: Highlight[];
+  notes: ReadingNote[];
+}
+
 export interface ReaderPayload {
   book_id: string;
   book_title: string;
@@ -152,8 +169,30 @@ export interface Book {
   publication_status: string;
   created_at: string;
   updated_at: string;
+  open_library_id: string | null;
+  open_library_cover: number | null;
   authors: Author[];
   editions: Edition[];
+}
+
+/** A book Open Library knows of. */
+export interface OpenLibraryBook {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  authors: string[];
+  first_published: number | null;
+  cover: number | null;
+  access: "free" | "borrow" | "none";
+  /** This catalogue's own record of it. */
+  book_id: string | null;
+}
+
+export interface OpenLibraryPage {
+  items: OpenLibraryBook[];
+  total: number;
+  page: number;
+  has_more: boolean;
 }
 
 export interface BookListResponse {

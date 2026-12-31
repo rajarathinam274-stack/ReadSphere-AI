@@ -1,0 +1,23 @@
+# Only these two folders and the build file are sent to Google Cloud, and none of their local files.
+/*
+!/backend/
+!/frontend/
+!/infrastructure/
+/infrastructure/*
+!/infrastructure/gcp/
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+node_modules/
+dist/
+storage/
+uploads/
+data/
+/backend/tests/

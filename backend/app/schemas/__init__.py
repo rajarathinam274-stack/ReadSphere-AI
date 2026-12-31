@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.security.rbac import UserRole
 from app.services.rights_policy import VerificationStatus
@@ -206,8 +206,32 @@ class BookOut(BaseModel):
     publication_status: str
     created_at: datetime
     updated_at: datetime
+    open_library_id: str | None = None
+    open_library_cover: int | None = None
     authors: list[AuthorOut]
     editions: list[EditionOut]
+
+
+class OpenLibraryBookOut(BaseModel):
+    id: str
+    title: str
+    subtitle: str | None
+    authors: list[str]
+    first_published: int | None
+    cover: int | None
+    access: Literal["free", "borrow", "none"]
+    book_id: str | None  # this library's own record of the book, when it has one
+
+
+class OpenLibraryPage(BaseModel):
+    items: list[OpenLibraryBookOut]
+    total: int
+    page: int
+    has_more: bool
+
+
+class OpenLibraryAdd(BaseModel):
+    id: str = Field(pattern=r"^OL\d{1,12}W$")
 
 
 class BookListResponse(BaseModel):
@@ -301,15 +325,19 @@ class HighlightOut(BaseModel):
     created_at: datetime
 
 
+# Trimmed before it is measured, so a note cannot be saved as nothing but spaces.
+NoteText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+
+
 class ReadingNoteCreate(BaseModel):
     edition_id: str
     location: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1, max_length=8000)
+    content: NoteText
     visibility: Literal["private"] = "private"
 
 
 class ReadingNoteUpdate(BaseModel):
-    content: str | None = Field(default=None, min_length=1, max_length=8000)
+    content: NoteText | None = None
     location: str | None = Field(default=None, min_length=1, max_length=255)
 
 
@@ -324,6 +352,23 @@ class ReadingNoteOut(BaseModel):
     visibility: str
     created_at: datetime
     updated_at: datetime
+
+
+class AnnotatedBookOut(BaseModel):
+    edition_id: str
+    book_id: str
+    title: str
+    authors: list[str]
+    edition_label: str | None
+    # Why the book cannot be opened now, when it cannot. The annotations are still the reader's.
+    unavailable_reason: str | None
+
+
+class AnnotationsOut(BaseModel):
+    books: list[AnnotatedBookOut]
+    bookmarks: list[BookmarkOut]
+    highlights: list[HighlightOut]
+    notes: list[ReadingNoteOut]
 
 
 class ReaderResponse(BaseModel):

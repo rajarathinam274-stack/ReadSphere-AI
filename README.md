@@ -1,79 +1,108 @@
 # ReadSphere AI
 
-> **Intelligent Digital Library & Research Platform** featuring rights-aware book management, cited RAG, a Book Knowledge Graph, and an evidence-based Personal Knowledge Twin.
+A digital library for books you have the right to share. Readers browse a catalogue, take books from a 3D rack, read them in the browser, and keep private highlights and notes. Librarians add books, record the rights for each edition, and import PDF and EPUB files. A book's text opens only when its rights allow it.
 
-**Current Status:** Milestone 5 (Semantic Search v1) — *M1–M4 complete; Docker stack running*
+## What it does
 
----
+**For readers**
+- **Discover:** search the catalogue, or look further in [Open Library](https://openlibrary.org).
+- **My Library:** a book rack that shows reading progress. Books come off the shelf, open and turn their pages.
+- **Reader:** chapters, search inside the book, text size and spacing, keyboard reading, bookmarks, and highlights in four colours.
+- **My Annotations:** highlights, notes and bookmarks from every book on one page.
+- **Account:** export your data or delete your account. Reading history and annotations are private.
 
-## Implemented Features
+**For librarians**
+- Add books by hand, or take their details and cover from Open Library. This never copies a book's text.
+- Record and verify the licence of each edition: whether it may be stored, processed and displayed, where, and until when.
+- Import EPUB and PDF files, review them, and approve or remove them. Scanned PDFs without text are flagged, not read.
+- Suggest subjects and concepts for a book with small, measured language models, then accept or correct them. See the [evaluation report](docs/evaluations/M4_NLP_BASELINE_REPORT.md).
 
-### Milestone 1 — Foundation & Rights-Aware Catalogue ✅
-- **Documentation & Governance Baseline:** [Project Audit](docs/PROJECT_AUDIT.md) · [Implementation Plan](docs/IMPLEMENTATION_PLAN.md) · [SRS](docs/requirements/SRS.md) · [Architecture](docs/architecture/ARCHITECTURE.md) · [Knowledge Graph](docs/architecture/KNOWLEDGE_GRAPH.md) · [Knowledge Twin](docs/architecture/KNOWLEDGE_TWIN.md) · [Dataset Card](docs/datasets/DATASET_CARD.md) · [Content Rights](docs/licensing/CONTENT_RIGHTS.md)
-- **Backend:** FastAPI `/api/v1` with `X-Trace-Id` middleware · SQLAlchemy 2.x + Alembic (`0001_initial_foundation`) · PBKDF2-HMAC-SHA256 + HS256 JWT + logout revocation + 4-role RBAC · Auth, User profile/export/delete, Catalogue/Edition/Rights CRUD, Admin role/audit APIs
-- **Frontend:** React + TypeScript + Vite + Tailwind CSS shell (auth, catalogue search, rights badges, librarian tools, profile/export)
-- **Infrastructure:** `.env.example`, Docker Compose (pgvector, Redis, Neo4j, backend, frontend), CI workflow
+There are four roles: reader, researcher, librarian and administrator. Changes to books, rights and roles are kept in an audit log.
 
-### Milestone 2 — Digital Library & Reader v1 ✅
-- **Backend:** Alembic migration `0002_reader_and_annotations` adding `chapters`, `reading_progress`, `bookmarks`, `highlights`, `reading_notes` tables + `access_expires_at` on editions · Reader/chapter CRUD · In-book lexical search · Reading progress upsert · Bookmark/highlight/note CRUD with ownership enforcement · Time-based access expiry in rights policy · User data export extended with reading data
-- **Frontend:** `ReaderView.tsx` with chapter navigation, in-book search, progress saving, bookmarks, color-coded highlights, private notes, attribution · "My Library" tab with reading progress · Librarian chapter creation flow
-- **Tests:** 13 passing (Ruff + pytest) covering reader, annotations, search, expiry, privacy
+## Run it on your computer
 
-### Milestone 3 — Rights-Aware Ingestion Pipeline ✅
-- **Backend:** Alembic migration `0003_ingestion_pipeline` adding `edition_files`, `content_chunks`, and `ingestion_jobs` · Private filesystem object storage (`PrivateObjectStorage`) with path-traversal guard · Magic-byte/MIME/SHA-256 validation · `pypdf` & `ebooklib`/`beautifulsoup4` chapter extraction · Selective OCR flagging (`needs_ocr`) · Overlapping chapter-aware chunking · Deduplication & idempotent job retry · File approval (`approved`/`pending_review`/`restricted`) and full removal endpoints
-- **Frontend:** `LibrarianIngestionPanel.tsx` for uploading `.pdf`/`.epub` files, creating verified editions, reviewing ingestion jobs/chunks, retrying idempotently, and managing file approvals/removal
-- **Tests:** 15 passing (Ruff + pytest) covering validation, traversal guard, rights gating, PDF/EPUB parsing, deduplication, idempotent retries, and removal
+### With Docker
 
-### Milestone 4 — NLP Baselines & Evaluation ✅
-- **Backend:** Alembic migration `0004_nlp_baselines` adding `categories`, `book_categories`, `concepts`, `edition_concepts`, and `nlp_evaluation_runs` · 8-domain subject taxonomy · `scikit-learn` TF-IDF + LogisticRegression and TF-IDF + LinearSVC baselines · Curated 40-concept vocabulary + alias normalization + linguistic noun-phrase/spaCy candidate extractor with span provenance & human-review preservation · Rights-gated `/editions/{id}/analyze`, `/editions/{id}/analysis`, `/edition-concepts/{id}`, and `/nlp/evaluate` APIs
-- **Evaluation:** Reproducible work-split benchmark script (`backend/scripts/evaluate_nlp_baselines.py`) generating measured metrics in [M4 NLP Baseline Report](docs/evaluations/M4_NLP_BASELINE_REPORT.md)
-- **Frontend:** `NlpInsightsPanel.tsx` in book details for viewing predicted categories, concept provenance, running analyses/benchmarks, and reviewing AI-suggested concepts
-
-*Upcoming: M5 Semantic Search, M6 Cited RAG, M7 Recommendations, M8 Knowledge Graph, M9 Knowledge Twin, M10 Research Assistant, M11–12 MLOps & Hardening.*
-
----
-
-## Local Setup
-
-### Option A: Docker Compose (Recommended Full Stack)
-
-1. Copy `.env.example` to `.env` and replace placeholder secrets (`SECRET_KEY`, `NEO4J_PASSWORD`, etc.):
+1. Copy the settings file, then replace every `CHANGE_ME` value and the database password in `.env`. The password appears twice: in `POSTGRES_PASSWORD` and in `DATABASE_URL`.
    ```bash
    cp .env.example .env
    ```
-2. Start the stack:
+2. Start everything:
    ```bash
    docker compose up --build
    ```
-3. Access:
-   - Frontend: `http://localhost:5173`
-   - Backend API Docs: `http://localhost:8000/api/v1/docs`
-   - Health Check: `http://localhost:8000/api/v1/health`
+3. Open `http://localhost:5173`. The API's own documentation is at `http://localhost:8000/api/v1/docs`.
 
-### Option B: Local Python + Node Development
+### With Python 3.12 and Node 20
 
-1. Backend:
+This uses a SQLite file in `backend/`, so no database server is needed.
+
+1. Start the API:
    ```bash
    cd backend
    python -m venv .venv
-   # Activate venv, then:
+   source .venv/bin/activate        # on Windows: .venv\Scripts\activate
    pip install -r requirements.txt
+   export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
    alembic upgrade head
    uvicorn app.main:app --reload --port 8000
    ```
-2. Run backend tests:
-   ```bash
-   cd backend
-   pytest -v
-   ```
-   (Or without `pytest` installed, run zero-dependency core tests via `python -m unittest discover -s tests -v`.)
-3. Frontend:
+   The API does not start without a `SECRET_KEY`. A new key signs everyone out. In PowerShell, set it with `$env:SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+2. In a second terminal, start the site and open `http://localhost:5173`:
    ```bash
    cd frontend
    npm install
    npm run dev
    ```
 
-## Deployment and EPUB
+### Become a librarian
 
-See [Deployment and EPUB imports](docs/DEPLOYMENT.md) for setup, librarian access, and import limitations.
+The library starts empty, and new accounts are readers. Register in the site, promote your account, then sign out and in again.
+
+```bash
+# With Docker
+docker compose exec backend python -m scripts.promote_librarian YOUR_EMAIL
+# With Python, in backend/ with the virtual environment active and SECRET_KEY set
+python -m scripts.promote_librarian YOUR_EMAIL
+```
+
+## Put it online
+
+- [A small private test on Google Cloud](docs/GOOGLE_CLOUD.md): one script, open only to the Google accounts you invite. It has not yet been run on a real project.
+- [Deployment and EPUB imports](docs/DEPLOYMENT.md): your own server with Docker Compose, and what to arrange before a public launch.
+
+## Check your changes
+
+```bash
+cd backend && pytest && ruff check app tests
+cd frontend && npm run build
+```
+
+The frontend build also checks types. There are no automated frontend tests in the repository yet. Read [CONTRIBUTING.md](CONTRIBUTING.md) before you open a pull request.
+
+## How it is built
+
+| Part | Made with | Where |
+| --- | --- | --- |
+| Site | React, TypeScript, Vite, Tailwind CSS | `frontend/` |
+| API | FastAPI, SQLAlchemy, Alembic | `backend/` |
+| Language models | scikit-learn | `backend/app/services/` |
+| Database | PostgreSQL 16, or SQLite for development | |
+| Containers and hosting | Docker Compose, Google Cloud Run | `docker-compose.yml`, `infrastructure/` |
+
+Docker Compose also starts Redis and Neo4j. They are there for planned work, and the application runs without them: uploads leave a note in Redis that nothing reads yet, and Neo4j is not used.
+
+## Planned, not built
+
+Search by meaning, answers that cite their sources, recommendations, a knowledge graph of books, a personal knowledge profile, and a research assistant. The [implementation plan](docs/IMPLEMENTATION_PLAN.md) has the order.
+
+## More documents
+
+- [Requirements](docs/requirements/SRS.md) and [architecture](docs/architecture/ARCHITECTURE.md)
+- [Content rights](docs/licensing/CONTENT_RIGHTS.md) and [data sources](docs/datasets/DATASET_CARD.md)
+- [Project audit](docs/PROJECT_AUDIT.md)
+- Plans for the [knowledge graph](docs/architecture/KNOWLEDGE_GRAPH.md) and the [personal knowledge profile](docs/architecture/KNOWLEDGE_TWIN.md)
+
+## Licence
+
+The code is under the [MIT Licence](LICENSE). It includes three fonts under the SIL Open Font License, whose texts are in `frontend/src/library/fonts/`. The third-party assistant skills in `.claude/skills/` have their own licences, listed in [their README](.claude/skills/README.md). No books are included: supply only content you have the right to use.

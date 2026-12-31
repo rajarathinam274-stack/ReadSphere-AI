@@ -9,7 +9,15 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.deps import get_current_user, get_optional_user, get_trace_id, require_permission
 from app.database.session import get_db
 from app.models.entities import Author, Book, BookAuthor, ContentRights, Edition, User
-from app.schemas import BookCreate, BookListResponse, BookOut, BookUpdate, EditionCreate, EditionOut
+from app.schemas import (
+    AuthorIn,
+    BookCreate,
+    BookListResponse,
+    BookOut,
+    BookUpdate,
+    EditionCreate,
+    EditionOut,
+)
 from app.security.rbac import has_permission
 from app.services.audit import record_audit_event
 from app.services.rights_policy import RightsOperation, evaluate_rights
@@ -29,6 +37,8 @@ def _serialize_book(book: Book) -> BookOut:
         publication_status=book.publication_status,
         created_at=book.created_at,
         updated_at=book.updated_at,
+        open_library_id=book.open_library_id,
+        open_library_cover=book.open_library_cover,
         authors=authors,
         editions=book.editions,
     )
@@ -78,7 +88,7 @@ def list_books(
     if language:
         stmt = stmt.where(Book.language == language.strip().lower())
 
-    rows = db.scalars(stmt.order_by(Book.created_at.desc())).all()
+    rows = db.scalars(stmt.order_by(Book.created_at.desc(), Book.id)).all()
     if subject:
         target = subject.strip().lower()
         rows = [b for b in rows if any(target in s.lower() for s in (b.subjects or []))]
@@ -93,26 +103,9 @@ def list_books(
     )
 
 
-@router.post("", response_model=BookOut, status_code=status.HTTP_201_CREATED)
-def create_book(
-    payload: BookCreate,
-    request: Request,
-    user: User = Depends(require_permission("catalogue:write")),
-    db: Session = Depends(get_db),
-) -> BookOut:
-    book = Book(
-        title=payload.title.strip(),
-        subtitle=payload.subtitle.strip() if payload.subtitle else None,
-        description=payload.description.strip() if payload.description else None,
-        language=payload.language.strip().lower(),
-        subjects=[s.strip() for s in payload.subjects if s.strip()],
-        publication_status=payload.publication_status,
-        created_by_user_id=user.id,
-    )
-    db.add(book)
-    db.flush()
-
-    for idx, author_in in enumerate(payload.authors, start=1):
+def add_authors(db: Session, book: Book, authors: list[AuthorIn]) -> None:
+    """Link a new book to its authors, reusing the ones already known by name."""
+    for idx, author_in in enumerate(authors, start=1):
         author_name = author_in.name.strip()
         existing_author = db.scalar(
             select(Author).where(func.lower(Author.name) == author_name.lower())
@@ -134,6 +127,27 @@ def create_book(
             )
         )
 
+
+@router.post("", response_model=BookOut, status_code=status.HTTP_201_CREATED)
+def create_book(
+    payload: BookCreate,
+    request: Request,
+    user: User = Depends(require_permission("catalogue:write")),
+    db: Session = Depends(get_db),
+) -> BookOut:
+    book = Book(
+        title=payload.title.strip(),
+        subtitle=payload.subtitle.strip() if payload.subtitle else None,
+        description=payload.description.strip() if payload.description else None,
+        language=payload.language.strip().lower(),
+        subjects=[s.strip() for s in payload.subjects if s.strip()],
+        publication_status=payload.publication_status,
+        created_by_user_id=user.id,
+    )
+    db.add(book)
+    db.flush()
+
+    add_authors(db, book, payload.authors)
     record_audit_event(
         db,
         actor_id=user.id,

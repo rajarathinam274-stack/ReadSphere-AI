@@ -1,65 +1,68 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import type { Chapter, InBookSearchHit, ReaderPayload } from "./types";
+import { NoteEditor, editButtonId, useNoteDrafts } from "./annotations/NoteEditor";
+import { Notices } from "./Notices";
+import { Link, entryState, lastMovement, navigate, paths } from "./router";
+import { HIGHLIGHT_STYLES } from "./reader/colours";
+import { type HighlightColour, ReadingText } from "./reader/ReadingText";
+import { type Passage, chapterIn, placeName } from "./reader/passages";
+import { TypeControls, useTypeSettings } from "./reader/typeSettings";
+import type { Chapter, Highlight, InBookSearchHit, ReaderPayload } from "./types";
 
 interface ReaderViewProps {
   token: string;
   editionId: string;
-  /** Open at this chapter instead of the saved place, and save it as the new place. */
-  startChapter?: number;
-  backLabel?: string;
-  onBack: () => void;
+  /** Chapter number in the address, or null to open at the saved place. */
+  chapter: number | null;
+  back: { href: string; label: string };
+  onTitle: (title: string) => void;
 }
 
-const HIGHLIGHT_STYLES: Record<string, string> = {
-  amber: "border-amber-600/60 bg-amber-950/40 text-amber-100",
-  emerald: "border-emerald-600/60 bg-emerald-950/40 text-emerald-100",
-  sky: "border-sky-600/60 bg-sky-950/40 text-sky-100",
-  rose: "border-rose-600/60 bg-rose-950/40 text-rose-100"
-};
+const KEYS = [
+  ["← →", "Previous or next chapter"],
+  ["Space", "Down a screen (with Shift, up)"],
+  ["Shift + →", "Pick the first word on the screen, then one more word each time"],
+  ["Arrows", "Move the picked word: ← → by word, ↑ ↓ by paragraph"],
+  ["Shift + ↓", "Pick to the end of the paragraph"],
+  ["Enter", "Highlight what you picked"],
+  ["Tab", "Go to the highlight colours"],
+  ["Esc", "Let go of it"]
+];
 
-export function ReaderView({ token, editionId, startChapter, backLabel = "Back to Catalogue", onBack }: ReaderViewProps) {
+export function ReaderView({ token, editionId, chapter, back, onTitle }: ReaderViewProps) {
   const [data, setData] = useState<ReaderPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [unavailableReason, setUnavailableReason] = useState<string | null>(null);
-  const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
   const [bookQuery, setBookQuery] = useState("");
   const [searchHits, setSearchHits] = useState<InBookSearchHit[] | null>(null);
   const [searchLoading, setSearchLoading] = useState(false);
 
   const [bookmarkLabel, setBookmarkLabel] = useState("");
-  const [highlightText, setHighlightText] = useState("");
-  const [highlightColor, setHighlightColor] = useState<"amber" | "emerald" | "sky" | "rose">("amber");
   const [noteContent, setNoteContent] = useState("");
+  const { drafts, startDraft, changeDraft, endDraft } = useNoteDrafts();
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const { settings, change, style } = useTypeSettings();
+  /** A highlight chosen from the list, until the page has gone to it. */
+  const [sought, setSought] = useState<Highlight | null>(null);
+  const onArrive = useCallback(() => setSought(null), []);
+
+  // Good news steps aside by itself. Problems stay until they are closed.
+  useEffect(() => {
+    if (!actionStatus) return;
+    const timer = setTimeout(() => setActionStatus(null), 5000);
+    return () => clearTimeout(timer);
+  }, [actionStatus]);
 
   const loadReader = useCallback(async () => {
     setLoading(true);
     setUnavailableReason(null);
     try {
       const res = await api.openReader(token, editionId);
-      const startIdx = startChapter ? res.chapters.findIndex((c) => c.chapter_number === startChapter) : -1;
-      // One-chapter books count as finished as soon as they are saved, so opening one saves nothing.
-      if (startIdx >= 0 && res.chapters.length > 1) {
-        try {
-          res.reading_progress = await api.saveReadingProgress(token, editionId, {
-            location: `chapter:${startChapter}`,
-            progress: Math.round(((startIdx + 1) / res.chapters.length) * 1000) / 10
-          });
-        } catch (err) {
-          setActionError(err instanceof ApiError ? err.message : "Failed to save progress.");
-        }
-      }
       setData(res);
-      if (startIdx >= 0) {
-        setActiveChapterIdx(startIdx);
-      } else if (res.reading_progress?.location.startsWith("chapter:")) {
-        const chNum = Number(res.reading_progress.location.split(":")[1]);
-        const foundIdx = res.chapters.findIndex((c) => c.chapter_number === chNum);
-        if (foundIdx >= 0) setActiveChapterIdx(foundIdx);
-      }
+      const wanted = res.highlights.find((h) => h.id === entryState().highlight);
+      if (wanted && res.chapters.some((c) => c.chapter_number === chapterIn(wanted.location))) setSought(wanted);
     } catch (err) {
       setUnavailableReason(
         err instanceof ApiError ? err.message : "This edition is currently unavailable."
@@ -67,34 +70,92 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
     } finally {
       setLoading(false);
     }
-  }, [editionId, startChapter, token]);
+  }, [editionId, token]);
 
   useEffect(() => {
     void loadReader();
   }, [loadReader]);
 
-  const activeChapter: Chapter | undefined = data?.chapters[activeChapterIdx];
-  const currentLocation = activeChapter ? `chapter:${activeChapter.chapter_number}` : "chapter:1";
+  const chapters = data?.chapters ?? [];
+  const indexOf = (number: number) => chapters.findIndex((c) => c.chapter_number === number);
+  const addressIdx = chapter === null ? -1 : indexOf(chapter);
+  const activeChapterIdx = addressIdx >= 0 ? addressIdx : Math.max(0, indexOf(chapterIn(data?.reading_progress?.location ?? "")));
+  const activeChapter: Chapter | undefined = chapters[activeChapterIdx];
+  const activeNumber = activeChapter?.chapter_number;
+  const currentLocation = activeChapter ? `chapter:${activeNumber}` : "chapter:1";
 
-  async function handleSaveProgress(chapterIndex: number) {
+  async function handleSaveProgress(chapterIndex: number, quiet = false) {
     if (!data || data.chapters.length === 0) return;
     const ch = data.chapters[chapterIndex];
     const percent = Math.round(((chapterIndex + 1) / data.chapters.length) * 1000) / 10;
+    setActionError(null);
     try {
       const saved = await api.saveReadingProgress(token, editionId, {
         location: `chapter:${ch.chapter_number}`,
         progress: percent
       });
-      setData({ ...data, reading_progress: saved });
-      setActionStatus(`Saved progress at Chapter ${ch.chapter_number} (${percent}%).`);
+      setData((now) => now && { ...now, reading_progress: saved });
+      if (!quiet) setActionStatus(`Saved progress at Chapter ${ch.chapter_number} (${percent}%).`);
     } catch (err) {
       setActionError(err instanceof ApiError ? err.message : "Failed to save progress.");
     }
   }
 
-  async function handleSelectChapter(idx: number) {
-    setActiveChapterIdx(idx);
-    await handleSaveProgress(idx);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const lastNumber = useRef<number | undefined>(undefined);
+
+  // Put the chapter on screen into the address, and save it if it was chosen inside the app.
+  useEffect(() => {
+    if (activeNumber === undefined) return;
+    const { saveChapter, ...state } = entryState();
+    if (addressIdx < 0 || saveChapter) {
+      navigate(paths.reader(editionId, activeNumber), { replace: true, state });
+    }
+    if (addressIdx < 0 && chapter !== null) {
+      setActionError(`This book has no chapter ${chapter}, so it is open at chapter ${activeNumber} instead.`);
+    }
+    // One-chapter books count as finished as soon as they are saved, so opening one saves nothing.
+    if (addressIdx >= 0 && saveChapter && chapters.length > 1) {
+      const arriving = lastNumber.current === undefined;
+      void handleSaveProgress(addressIdx, arriving);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once for each chapter shown
+  }, [activeNumber, chapter]);
+
+  // A change of chapter starts at its heading. Back and Forward keep the scroll position they had.
+  useEffect(() => {
+    const before = lastNumber.current;
+    lastNumber.current = activeNumber;
+    if (before === undefined || before === activeNumber) return;
+    if (sought && chapterIn(sought.location) === activeNumber) return; // the text goes to the passage instead
+    headingRef.current?.focus({ preventScroll: true });
+    if (lastMovement() !== "back-forward") headingRef.current?.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of chapter moves the page
+  }, [activeNumber]);
+
+  const allHighlights = data?.highlights;
+  const chapterHighlights = useMemo(
+    () => (allHighlights ?? []).filter((h) => chapterIn(h.location) === activeNumber),
+    [allHighlights, activeNumber]
+  );
+
+  const title = data
+    ? data.book_title + (activeChapter ? `, chapter ${activeNumber}: ${activeChapter.title}` : "")
+    : unavailableReason
+      ? "Book unavailable"
+      : null;
+  useEffect(() => {
+    if (title) onTitle(title);
+  }, [title, onTitle]);
+
+  /** Choosing a chapter saves it as the reader's place; following a bookmark only looks. */
+  const chapterState = (idx: number, save: boolean) => ({
+    from: entryState().from,
+    saveChapter: save && idx !== activeChapterIdx
+  });
+
+  function showChapter(idx: number, save: boolean) {
+    navigate(paths.reader(editionId, chapters[idx].chapter_number), { state: chapterState(idx, save) });
   }
 
   async function handleInBookSearch(e: FormEvent) {
@@ -130,38 +191,45 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
   }
 
   async function handleDeleteBookmark(id: string) {
-    if (!data) return;
-    await api.deleteBookmark(token, id);
-    setData({ ...data, bookmarks: data.bookmarks.filter((b) => b.id !== id) });
-  }
-
-  function handleCaptureSelection() {
-    const selected = window.getSelection()?.toString().trim();
-    if (selected) setHighlightText(selected);
-  }
-
-  async function handleAddHighlight(e: FormEvent) {
-    e.preventDefault();
-    if (!data || !highlightText.trim()) return;
     setActionError(null);
     try {
-      const created = await api.createHighlight(token, {
-        edition_id: editionId,
-        location: currentLocation,
-        selected_text: highlightText.trim(),
-        color: highlightColor
-      });
-      setHighlightText("");
-      setData({ ...data, highlights: [created, ...data.highlights] });
+      await api.deleteBookmark(token, id);
+      setData((now) => now && { ...now, bookmarks: now.bookmarks.filter((b) => b.id !== id) });
     } catch (err) {
-      setActionError(err instanceof ApiError ? err.message : "Could not save highlight.");
+      setActionError(err instanceof ApiError ? err.message : "Could not delete the bookmark.");
     }
   }
 
+  async function handleHighlight(passage: Passage, color: HighlightColour, old?: Highlight) {
+    if (!activeChapter) return;
+    const created = await api.createHighlight(token, {
+      edition_id: editionId,
+      location: `${currentLocation}:${passage.start}`,
+      selected_text: activeChapter.content_text.slice(passage.start, passage.end),
+      color
+    });
+    setData((now) => now && { ...now, highlights: [created, ...now.highlights] });
+    if (old) await handleDeleteHighlight(old.id);
+  }
+
   async function handleDeleteHighlight(id: string) {
-    if (!data) return;
     await api.deleteHighlight(token, id);
-    setData({ ...data, highlights: data.highlights.filter((h) => h.id !== id) });
+    setData((now) => now && { ...now, highlights: now.highlights.filter((h) => h.id !== id) });
+  }
+
+  function goToHighlight(highlight: Highlight) {
+    const idx = indexOf(chapterIn(highlight.location));
+    if (idx < 0) {
+      setActionError("The chapter this highlight was made in is no longer in the book.");
+      return;
+    }
+    setSought(highlight);
+    if (idx !== activeChapterIdx) showChapter(idx, false);
+  }
+
+  function step(by: 1 | -1) {
+    if (chapters[activeChapterIdx + by]) showChapter(activeChapterIdx + by, true);
+    else setActionStatus(by > 0 ? "This is the last chapter." : "This is the first chapter.");
   }
 
   async function handleAddNote(e: FormEvent) {
@@ -182,91 +250,168 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
   }
 
   async function handleDeleteNote(id: string) {
-    if (!data) return;
-    await api.deleteNote(token, id);
-    setData({ ...data, notes: data.notes.filter((n) => n.id !== id) });
+    setActionError(null);
+    try {
+      await api.deleteNote(token, id);
+      setData((now) => now && { ...now, notes: now.notes.filter((n) => n.id !== id) });
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Could not delete the note.");
+    }
+  }
+
+  async function handleEditNote(id: string, content: string) {
+    const saved = await api.updateNote(token, id, { content });
+    setData((now) => now && { ...now, notes: now.notes.map((n) => (n.id === id ? saved : n)) });
   }
 
   if (loading) {
-    return <p className="text-sm text-slate-400">Loading authorized reader...</p>;
+    return <p role="status" className="text-sm text-muted">Loading authorized reader...</p>;
   }
 
   if (unavailableReason || !data) {
     return (
-      <div className="rounded-lg border border-amber-800 bg-amber-950/40 p-6">
-        <h2 className="text-lg font-semibold text-amber-200">Book Unavailable in Reader</h2>
-        <p className="mt-2 text-sm text-amber-100/90">
+      <div role="alert" className="rounded-lg border border-warn-line bg-warn-wash p-6">
+        <h1 className="text-lg font-semibold text-warn">Book Unavailable in Reader</h1>
+        <p className="mt-2 text-sm text-warn">
           {unavailableReason ?? "Access could not be verified."}
         </p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-4 rounded bg-slate-800 px-4 py-2 text-sm hover:bg-slate-700"
-        >
-          {backLabel}
-        </button>
+        <Link href={back.href} className="mt-4 inline-block rounded bg-sunken px-4 py-2 text-sm hover:bg-press">
+          {back.label}
+        </Link>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
         <div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="mb-1 text-xs text-indigo-400 hover:underline"
-          >
-            ← {backLabel}
-          </button>
+          <Link href={back.href} className="mb-1 inline-block text-xs text-link hover:underline">
+            ← {back.label}
+          </Link>
           <h1 className="text-xl font-bold">{data.book_title}</h1>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-muted">
             {data.edition_label ?? "Edition"} ({data.format_type.toUpperCase()})
             {data.reading_progress
-              ? ` • Progress: ${data.reading_progress.progress}% (${data.reading_progress.location})`
+              ? ` • Progress: ${data.reading_progress.progress}% (${placeName(data.reading_progress.location)})`
               : " • Progress: 0%"}
           </p>
         </div>
         {data.attribution_text && (
-          <div className="rounded border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300">
+          <div className="rounded border border-line bg-panel px-3 py-1.5 text-xs text-soft">
             {data.attribution_text}
           </div>
         )}
       </div>
 
-      {actionStatus && (
-        <div className="rounded border border-emerald-800 bg-emerald-950/40 px-3 py-2 text-xs text-emerald-200">
-          {actionStatus}
-        </div>
-      )}
-      {actionError && (
-        <div className="rounded border border-rose-800 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
-          {actionError}
-        </div>
-      )}
+      {/* Over the page rather than in it, so a message never pushes the text about. */}
+      <div
+        className={`fixed inset-x-4 bottom-4 z-20 mx-auto max-w-md ${actionStatus || actionError ? "rounded bg-page shadow-lg shadow-ink/25" : ""}`}
+      >
+        <Notices
+          status={actionStatus}
+          error={actionError}
+          onDismiss={() => setActionError(null)}
+          className="px-4 py-2 text-sm"
+        />
+      </div>
 
+      {/* The text comes first, so that phones and the Tab key reach it before the panels beside it. */}
       <div className="grid gap-6 lg:grid-cols-12">
+        {/* Center: Reading Canvas */}
+        <article className="min-w-0 rounded-lg border border-line bg-panel p-4 sm:p-6 lg:col-span-6 lg:col-start-4 lg:row-start-1">
+          {activeChapter ? (
+            <>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4">
+                <TypeControls settings={settings} change={change} />
+                <details className="relative text-sm text-soft max-sm:hidden">
+                  <summary className="flex min-h-11 cursor-pointer items-center rounded px-2 hover:bg-sunken">Keyboard</summary>
+                  <dl className="absolute right-0 z-10 grid w-96 grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded border border-edge bg-panel p-4 shadow-lg shadow-ink/25">
+                    {KEYS.map(([keys, what]) => (
+                      <div key={keys} className="contents">
+                        <dt className="font-medium text-ink">{keys}</dt>
+                        <dd>{what}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </details>
+              </div>
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                data-landing
+                className="mb-6 scroll-mt-4 text-balance border-t border-line pt-6 text-2xl font-bold"
+              >
+                {activeChapter.title}
+              </h2>
+              <ReadingText
+                key={activeChapter.id}
+                chapter={activeChapter}
+                highlights={chapterHighlights}
+                colour={data.highlights[0]?.color ?? "amber"}
+                style={style}
+                onHighlight={handleHighlight}
+                onRemove={(highlight) => handleDeleteHighlight(highlight.id)}
+                onStep={step}
+                sought={sought && chapterIn(sought.location) === activeNumber ? sought : null}
+                onArrive={onArrive}
+              />
+              <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4 text-sm">
+                <button
+                  type="button"
+                  disabled={activeChapterIdx === 0}
+                  onClick={() => step(-1)}
+                  className="min-h-11 rounded bg-sunken px-3 hover:bg-press disabled:opacity-40"
+                >
+                  Previous Chapter
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSaveProgress(activeChapterIdx)}
+                  className="min-h-11 rounded bg-action px-3 text-white hover:bg-action-strong"
+                >
+                  Save Reading Position
+                </button>
+                <button
+                  type="button"
+                  disabled={activeChapterIdx >= data.chapters.length - 1}
+                  onClick={() => step(1)}
+                  className="min-h-11 rounded bg-sunken px-3 hover:bg-press disabled:opacity-40"
+                >
+                  Next Chapter
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted">
+              This edition is rights-verified for display, but no chapters have been ingested yet.
+            </p>
+          )}
+        </article>
+
         {/* Left: Chapters & In-book Search */}
-        <aside className="space-y-4 lg:col-span-3">
-          <form onSubmit={handleInBookSearch} className="space-y-2 rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <label className="block text-xs font-semibold text-slate-300">Search Within Book</label>
+        <aside aria-label="Chapters and search" className="space-y-4 lg:col-span-3 lg:col-start-1 lg:row-start-1">
+          <form onSubmit={handleInBookSearch} className="space-y-2 rounded-lg border border-line bg-panel p-3">
+            <label htmlFor="book-search" className="block text-xs font-semibold text-soft">
+              Search Within Book
+            </label>
             <div className="flex gap-1.5">
               <input
+                id="book-search"
                 value={bookQuery}
                 onChange={(e) => setBookQuery(e.target.value)}
                 placeholder="Keyword..."
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-edge bg-panel px-2.5 py-1.5 text-xs"
               />
-              <button type="submit" className="rounded bg-indigo-600 px-2.5 py-1.5 text-xs text-white">
+              <button type="submit" className="rounded bg-action px-2.5 py-1.5 text-xs text-white">
                 {searchLoading ? "..." : "Find"}
               </button>
             </div>
             {searchHits !== null && (
               <div className="space-y-1.5 pt-2 text-xs">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>{searchHits.length} chapter match(es)</span>
-                  <button type="button" onClick={() => setSearchHits(null)} className="text-indigo-400">
+                <div className="flex items-center justify-between text-muted">
+                  <span role="status">{searchHits.length} chapter match(es)</span>
+                  <button type="button" onClick={() => setSearchHits(null)} className="text-link">
                     Clear
                   </button>
                 </div>
@@ -276,41 +421,42 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                     type="button"
                     onClick={() => {
                       const idx = data.chapters.findIndex((c) => c.id === hit.chapter_id);
-                      if (idx >= 0) void handleSelectChapter(idx);
+                      if (idx >= 0) showChapter(idx, true);
                     }}
-                    className="block w-full rounded border border-slate-800 bg-slate-950 p-2 text-left hover:border-indigo-700"
+                    className="block w-full rounded border border-line bg-page p-2 text-left hover:border-action"
                   >
-                    <div className="font-medium text-indigo-300">
+                    <div className="font-medium text-link">
                       Ch. {hit.chapter_number}: {hit.chapter_title}
                     </div>
-                    <div className="mt-0.5 text-slate-400">{hit.snippet}</div>
+                    <div className="mt-0.5 text-muted">{hit.snippet}</div>
                   </button>
                 ))}
               </div>
             )}
           </form>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
+          <div className="rounded-lg border border-line bg-panel p-3">
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">
               Chapters ({data.chapters.length})
             </h2>
             {data.chapters.length === 0 ? (
-              <p className="text-xs text-slate-400">No chapters attached to this edition yet.</p>
+              <p className="text-xs text-muted">No chapters attached to this edition yet.</p>
             ) : (
               <ul className="space-y-1">
                 {data.chapters.map((ch, idx) => (
                   <li key={ch.id}>
-                    <button
-                      type="button"
-                      onClick={() => void handleSelectChapter(idx)}
-                      className={`w-full rounded px-2.5 py-2 text-left text-xs ${
+                    <Link
+                      href={paths.reader(editionId, ch.chapter_number)}
+                      state={chapterState(idx, true)}
+                      aria-current={idx === activeChapterIdx ? "true" : undefined}
+                      className={`block rounded px-2.5 py-2 text-xs ${
                         idx === activeChapterIdx
-                          ? "bg-indigo-600 text-white"
-                          : "text-slate-300 hover:bg-slate-800"
+                          ? "bg-action text-white"
+                          : "text-soft hover:bg-sunken"
                       }`}
                     >
                       {ch.chapter_number}. {ch.title}
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -318,92 +464,40 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
           </div>
         </aside>
 
-        {/* Center: Reading Canvas */}
-        <article className="rounded-lg border border-slate-800 bg-slate-900/70 p-6 lg:col-span-6">
-          {activeChapter ? (
-            <>
-              <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
-                <div>
-                  <span className="text-xs text-indigo-400">Chapter {activeChapter.chapter_number}</span>
-                  <h2 className="text-xl font-bold">{activeChapter.title}</h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCaptureSelection}
-                  className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-                >
-                  Use Selected Text for Highlight
-                </button>
-              </div>
-              <div className="whitespace-pre-wrap text-base leading-relaxed text-slate-200">
-                {activeChapter.content_text}
-              </div>
-              <div className="mt-8 flex items-center justify-between border-t border-slate-800 pt-4 text-xs">
-                <button
-                  type="button"
-                  disabled={activeChapterIdx === 0}
-                  onClick={() => void handleSelectChapter(activeChapterIdx - 1)}
-                  className="rounded bg-slate-800 px-3 py-1.5 disabled:opacity-40"
-                >
-                  Previous Chapter
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSaveProgress(activeChapterIdx)}
-                  className="rounded bg-indigo-600 px-3 py-1.5 text-white"
-                >
-                  Save Reading Position
-                </button>
-                <button
-                  type="button"
-                  disabled={activeChapterIdx >= data.chapters.length - 1}
-                  onClick={() => void handleSelectChapter(activeChapterIdx + 1)}
-                  className="rounded bg-slate-800 px-3 py-1.5 disabled:opacity-40"
-                >
-                  Next Chapter
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="text-sm text-slate-400">
-              This edition is rights-verified for display, but no chapters have been ingested yet.
-            </p>
-          )}
-        </article>
-
         {/* Right: Private Bookmarks, Highlights & Notes */}
-        <aside className="space-y-4 lg:col-span-3">
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Bookmarks</h2>
+        <aside aria-label="Bookmarks, highlights and notes" className="space-y-4 lg:col-span-3 lg:col-start-10 lg:row-start-1">
+          <div className="rounded-lg border border-line bg-panel p-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Bookmarks</h2>
             <form onSubmit={handleAddBookmark} className="mt-2 flex gap-1.5">
               <input
+                aria-label="Bookmark label"
                 value={bookmarkLabel}
                 onChange={(e) => setBookmarkLabel(e.target.value)}
-                placeholder={`Label (${currentLocation})`}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+                placeholder={`Label (${placeName(currentLocation)})`}
+                className="w-full rounded border border-edge bg-panel px-2 py-1 text-xs"
               />
-              <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700">
+              <button type="submit" className="rounded bg-sunken px-2.5 py-1 text-xs hover:bg-press">
                 Save
               </button>
             </form>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.bookmarks.map((bm) => (
-                <li key={bm.id} className="flex items-center justify-between rounded bg-slate-950 px-2.5 py-1.5">
+                <li key={bm.id} className="flex items-center justify-between rounded bg-page px-2.5 py-1.5">
                   <button
                     type="button"
                     onClick={() => {
-                      const chNum = Number(bm.location.split(":")[1]);
-                      const idx = data.chapters.findIndex((c) => c.chapter_number === chNum);
-                      if (idx >= 0) setActiveChapterIdx(idx);
+                      const idx = indexOf(chapterIn(bm.location));
+                      if (idx >= 0) showChapter(idx, false);
                     }}
-                    className="text-left text-indigo-300 hover:underline"
+                    className="text-left text-link hover:underline"
                   >
-                    {bm.label ?? bm.location} ({bm.location})
+                    {bm.label ?? placeName(bm.location)} ({placeName(bm.location)})
                   </button>
                   <button
                     type="button"
                     onClick={() => void handleDeleteBookmark(bm.id)}
-                    className="text-slate-500 hover:text-rose-400"
+                    aria-label={`Delete bookmark ${bm.label ?? placeName(bm.location)}`}
+                    className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-muted hover:text-bad"
                   >
                     ×
                   </button>
@@ -412,34 +506,9 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
             </ul>
           </div>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Highlights</h2>
-            <form onSubmit={handleAddHighlight} className="mt-2 space-y-2">
-              <textarea
-                rows={2}
-                value={highlightText}
-                onChange={(e) => setHighlightText(e.target.value)}
-                placeholder="Paste or select passage text..."
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <select
-                  value={highlightColor}
-                  onChange={(e) =>
-                    setHighlightColor(e.target.value as "amber" | "emerald" | "sky" | "rose")
-                  }
-                  className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
-                >
-                  <option value="amber">Amber</option>
-                  <option value="emerald">Emerald</option>
-                  <option value="sky">Sky</option>
-                  <option value="rose">Rose</option>
-                </select>
-                <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 text-xs hover:bg-slate-700">
-                  Highlight
-                </button>
-              </div>
-            </form>
+          <div className="rounded-lg border border-line bg-panel p-3">
+            <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Highlights</h2>
+            <p className="mt-2 text-xs text-soft">Select a passage in the text and choose a colour.</p>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.highlights.map((hl) => (
                 <li
@@ -447,56 +516,91 @@ export function ReaderView({ token, editionId, startChapter, backLabel = "Back t
                   className={`rounded border p-2 ${HIGHLIGHT_STYLES[hl.color] ?? HIGHLIGHT_STYLES.amber}`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span>“{hl.selected_text}”</span>
+                    <button type="button" onClick={() => goToHighlight(hl)} className="min-w-0 break-words text-left hover:underline">
+                      “{hl.selected_text}”
+                    </button>
                     <button
                       type="button"
-                      onClick={() => void handleDeleteHighlight(hl.id)}
-                      className="text-slate-400 hover:text-rose-300"
+                      onClick={() =>
+                        void handleDeleteHighlight(hl.id).catch((err) =>
+                          setActionError(err instanceof ApiError ? err.message : "Could not remove the highlight.")
+                        )
+                      }
+                      aria-label={`Delete highlight: ${hl.selected_text.slice(0, 60)}`}
+                      className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-muted hover:text-bad"
                     >
                       ×
                     </button>
                   </div>
-                  <div className="mt-1 text-[11px] opacity-75">{hl.location}</div>
+                  <div className="mt-1 text-[11px] opacity-75">{placeName(hl.location)}</div>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="rounded-lg border border-slate-800 bg-slate-900 p-3">
+          <div className="rounded-lg border border-line bg-panel p-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Private Notes</h2>
-              <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300">Private</span>
+              <h2 className="text-xs font-semibold uppercase tracking-wide text-muted">Private Notes</h2>
+              <span className="rounded bg-sunken px-1.5 py-0.5 text-[10px] text-soft">Private</span>
             </div>
             <form onSubmit={handleAddNote} className="mt-2 space-y-2">
               <textarea
+                aria-label="Private note"
                 rows={3}
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
-                placeholder={`Write a private note for ${currentLocation}...`}
-                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs"
+                placeholder={`Write a private note for ${placeName(currentLocation)}...`}
+                className="w-full rounded border border-edge bg-panel px-2 py-1 text-xs"
               />
-              <button type="submit" className="w-full rounded bg-indigo-600 py-1.5 text-xs text-white">
+              <button type="submit" className="w-full rounded bg-action py-1.5 text-xs text-white">
                 Save Private Note
               </button>
             </form>
             <ul className="mt-2 space-y-1.5 text-xs">
               {data.notes.map((n) => (
-                <li key={n.id} className="rounded border border-slate-800 bg-slate-950 p-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-slate-200">{n.content}</p>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteNote(n.id)}
-                      className="text-slate-500 hover:text-rose-400"
-                    >
-                      ×
-                    </button>
-                  </div>
-                  <div className="mt-1 text-[11px] text-slate-500">{n.location}</div>
+                <li key={n.id} className="rounded border border-line bg-page p-2">
+                  {drafts[n.id] !== undefined ? (
+                    <NoteEditor
+                      note={n}
+                      draft={drafts[n.id]}
+                      onChange={(text) => changeDraft(n.id, text)}
+                      onSave={(text) => handleEditNote(n.id, text)}
+                      onClose={() => endDraft(n.id)}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="min-w-0 whitespace-pre-line break-words text-ink">{n.content}</p>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteNote(n.id)}
+                          aria-label={`Delete note: ${n.content.slice(0, 60)}`}
+                          className="-m-1.5 flex size-7 shrink-0 items-center justify-center text-muted hover:text-bad"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[11px] text-muted">
+                        {placeName(n.location)}
+                        <button
+                          id={editButtonId(n.id)}
+                          type="button"
+                          onClick={() => startDraft(n)}
+                          aria-label={`Edit note: ${n.content.slice(0, 60)}`}
+                          className="-mx-2 px-2 py-1 text-xs text-link hover:underline"
+                        >
+                          Edit
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
+          <Link href={paths.annotations()} className="inline-block py-2 text-sm text-link hover:underline">
+            Annotations from all my books
+          </Link>
         </aside>
       </div>
     </div>

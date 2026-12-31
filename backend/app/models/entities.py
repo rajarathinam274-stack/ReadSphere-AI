@@ -106,6 +106,11 @@ class Book(Base):
     publication_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="draft", index=True
     )
+    # Set when the details came from Open Library. They give no right to the text.
+    open_library_id: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, unique=True, index=True
+    )
+    open_library_cover: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_by_user_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
