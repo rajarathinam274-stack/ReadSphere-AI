@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 import { LibrarianIngestionPanel } from "./LibrarianIngestionPanel";
 import { MyLibrary } from "./library/MyLibrary";
@@ -12,6 +12,8 @@ export function App() {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem("readsphere_token"));
   const [user, setUser] = useState<User | null>(null);
   const [tab, setTab] = useState<ViewTab>("discover");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [activeEditionId, setActiveEditionId] = useState<string | null>(null);
   const [startChapter, setStartChapter] = useState<number | undefined>();
   const [readerCameFrom, setReaderCameFrom] = useState<"discover" | "library">("discover");
@@ -213,23 +215,64 @@ export function App() {
     requestAnimationFrame(() => document.getElementById("book-details")?.scrollIntoView({ block: "center" }));
   }
 
+  function closeMenu() {
+    if (!menuOpen) return;
+    setMenuOpen(false);
+    menuButtonRef.current?.focus();
+  }
+
+  function goToTab(next: ViewTab) {
+    setTab(next);
+    closeMenu();
+  }
+
   const isLibrarianOrAdmin = user?.role === "librarian" || user?.role === "admin";
+
+  // Below 880px the full navigation no longer fits beside the brand, so signed-in users get a menu.
+  const navItemSize = "min-h-11 px-3 py-1.5 min-[880px]:min-h-0";
+  const navTabClass = (target: ViewTab) =>
+    `rounded text-left min-[880px]:text-center ${navItemSize} ${tab === target ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div>
-            <span className="text-lg font-semibold tracking-tight text-indigo-400">ReadSphere AI</span>
-            <span className="ml-2 rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
+      <header
+        className="border-b border-slate-800 bg-slate-900/80 backdrop-blur"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") closeMenu();
+        }}
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-1.5 gap-y-3 px-4 py-3 min-[880px]:flex-nowrap min-[880px]:gap-0 min-[880px]:py-4">
+          <div className="flex flex-1 flex-wrap items-center gap-x-2 min-[880px]:block min-[880px]:flex-initial">
+            <span className="whitespace-nowrap text-lg font-semibold tracking-tight text-indigo-400 min-[880px]:whitespace-normal">
+              ReadSphere AI
+            </span>
+            <span className="whitespace-nowrap rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300 min-[880px]:ml-2 min-[880px]:whitespace-normal">
               Digital Library v1
             </span>
           </div>
-          <nav aria-label="Primary" className="flex flex-wrap items-center gap-2 text-sm">
+          {user && (
+            <button
+              ref={menuButtonRef}
+              type="button"
+              aria-expanded={menuOpen}
+              aria-controls="primary-nav"
+              onClick={() => setMenuOpen((open) => !open)}
+              className={`min-h-11 rounded border border-slate-700 px-3 text-sm text-slate-300 hover:bg-slate-800 min-[880px]:hidden ${menuOpen ? "bg-slate-800" : ""}`}
+            >
+              Menu
+            </button>
+          )}
+          <nav
+            id="primary-nav"
+            aria-label="Primary"
+            className={`gap-2 text-sm min-[880px]:flex min-[880px]:w-auto min-[880px]:flex-row min-[880px]:flex-wrap min-[880px]:items-center ${
+              user ? `w-full flex-col ${menuOpen ? "flex" : "hidden"}` : "flex items-center"
+            }`}
+          >
             <button
               type="button"
-              onClick={() => setTab("discover")}
-              className={`rounded px-3 py-1.5 ${tab === "discover" ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+              onClick={() => goToTab("discover")}
+              className={navTabClass("discover")}
             >
               Discover
             </button>
@@ -238,9 +281,9 @@ export function App() {
                 type="button"
                 onClick={() => {
                   void loadUser(token);
-                  setTab("library");
+                  goToTab("library");
                 }}
-                className={`rounded px-3 py-1.5 ${tab === "library" ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+                className={navTabClass("library")}
               >
                 My Library
               </button>
@@ -248,8 +291,8 @@ export function App() {
             {isLibrarianOrAdmin && (
               <button
                 type="button"
-                onClick={() => setTab("librarian")}
-                className={`rounded px-3 py-1.5 ${tab === "librarian" ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+                onClick={() => goToTab("librarian")}
+                className={navTabClass("librarian")}
               >
                 Librarian
               </button>
@@ -258,15 +301,18 @@ export function App() {
               <>
                 <button
                   type="button"
-                  onClick={() => setTab("profile")}
-                  className={`rounded px-3 py-1.5 ${tab === "profile" ? "bg-indigo-600 text-white" : "text-slate-300 hover:bg-slate-800"}`}
+                  onClick={() => goToTab("profile")}
+                  className={navTabClass("profile")}
                 >
                   {user.display_name} ({user.role})
                 </button>
                 <button
                   type="button"
-                  onClick={handleLogout}
-                  className="rounded border border-slate-700 px-3 py-1.5 text-slate-300 hover:bg-slate-800"
+                  onClick={() => {
+                    closeMenu();
+                    void handleLogout();
+                  }}
+                  className={`rounded border border-slate-700 text-left text-slate-300 hover:bg-slate-800 min-[880px]:text-center ${navItemSize}`}
                 >
                   Sign out
                 </button>
@@ -275,7 +321,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setTab("auth")}
-                className="rounded bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-500"
+                className={`rounded bg-indigo-600 text-white hover:bg-indigo-500 ${navItemSize}`}
               >
                 Sign in
               </button>
